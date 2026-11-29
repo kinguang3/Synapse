@@ -207,11 +207,11 @@ class IngestionService:
         stats: IndexStats,
         workers: int,
     ) -> None:
-        while True:
-            tasks = self._tasks.claim(workers * 2, project_id=project.id)
-            if not tasks:
-                break
-            with ThreadPoolExecutor(max_workers=workers) as executor:
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            while True:
+                tasks = self._tasks.claim(workers * 2, project_id=project.id)
+                if not tasks:
+                    break
                 futures = {
                     executor.submit(self._parse_task, task, info_map): task
                     for task in tasks
@@ -226,7 +226,7 @@ class IngestionService:
                         message = f"{parsed.payload.get('relative_path')}: {exc}"
                         stats.errors.append(message)
                         self._tasks.fail(parsed.task_id, message, utc_now_iso())
-            self._runs.update_progress(run_id, stats)
+                self._runs.update_progress(run_id, stats)
 
     def _parse_task(
         self,
