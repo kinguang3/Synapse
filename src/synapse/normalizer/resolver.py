@@ -82,6 +82,7 @@ class ReferenceResolver:
 
     def resolve_project(self, project_id: str) -> tuple[int, int]:
         all_nodes = self._nodes.all_for_project(project_id)
+        node_by_id = {node.id: node for node in all_nodes}
         path_map: dict[str, KnowledgeNode] = {}
         module_map: dict[str, KnowledgeNode] = {}
         symbol_map: dict[str, list[KnowledgeNode]] = defaultdict(list)
@@ -113,7 +114,10 @@ class ReferenceResolver:
         now = utc_now_iso()
 
         for ref in pending:
-            from_node = self._nodes.get(ref["from_node_id"]) if ref["from_node_id"] else None
+            from_node_id = ref["from_node_id"]
+            from_node = node_by_id.get(from_node_id) if from_node_id else None
+            if from_node is None and from_node_id:
+                from_node = self._nodes.get(from_node_id)
             if from_node is None:
                 resolutions.append((int(ref["id"]), None))
                 continue
