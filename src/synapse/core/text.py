@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from functools import lru_cache
 
 _CJK = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
 _TOKEN_RE = re.compile(rf"[A-Za-z_][A-Za-z0-9_]*|[{_CJK}]+|\d+")
@@ -11,8 +12,13 @@ _CAMEL_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 
+@lru_cache(maxsize=8192)
+def _split_identifier_cached(value: str) -> tuple[str, ...]:
+    return tuple(match.group(0).lower() for match in _CAMEL_RE.finditer(value))
+
+
 def split_identifier(value: str) -> list[str]:
-    return [match.group(0).lower() for match in _CAMEL_RE.finditer(value)]
+    return list(_split_identifier_cached(value))
 
 
 def cjk_grams(value: str, include_unigrams: bool = True) -> list[str]:
@@ -31,21 +37,23 @@ def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
     seen: set[str] = set()
 
     def add(token: str) -> None:
-        token = token.strip().lower()
+        token = token.lower()
         if token and token not in seen:
             seen.add(token)
             tokens.append(token)
 
     for match in _TOKEN_RE.finditer(text):
         raw = match.group(0)
-        if _CJK_RE.fullmatch(raw):
-            for gram in cjk_grams(raw, include_unigrams=True):
-                add(gram)
-        elif raw[0].isdigit():
+        if raw[0].isdigit():
             add(raw)
+        elif _CJK_RE.fullmatch(raw):
+            for char in raw:
+                add(char)
+            for index in range(len(raw) - 1):
+                add(raw[index : index + 2])
         else:
             add(raw)
-            for part in split_identifier(raw):
+            for part in _split_identifier_cached(raw):
                 add(part)
     return " ".join(tokens)
 
@@ -66,10 +74,10 @@ def build_fts_query(query: str, max_terms: int = 12) -> str | None:
             if len(raw) == 1:
                 add(raw)
             else:
-                for gram in cjk_grams(raw, include_unigrams=False):
-                    add(gram)
+                for index in range(len(raw) - 1):
+                    add(raw[index : index + 2])
         else:
-            for part in split_identifier(raw) or [raw.lower()]:
+            for part in _split_identifier_cached(raw) or (raw.lower(),):
                 add(part)
 
     if not terms:
