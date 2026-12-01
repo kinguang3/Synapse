@@ -134,6 +134,8 @@ class IngestionService:
             stats.scanned = len(scan.files)
             stats.errors.extend(scan.errors)
             sources = self._sources.list_for_project(project.id)
+            source_map = {source.id: source for source in sources}
+            source_by_uri = {source.uri: source for source in sources}
             changeset = self._detector.diff(scan, sources, full=full)
             stats.unchanged = changeset.unchanged
             stats.deleted = len(changeset.deleted)
@@ -164,6 +166,8 @@ class IngestionService:
                 project,
                 run_id,
                 info_map,
+                source_map,
+                source_by_uri,
                 stats,
                 max(1, workers or self._settings.indexing.workers),
             )
@@ -204,6 +208,8 @@ class IngestionService:
         project: Project,
         run_id: str,
         info_map: dict[str, FileInfo],
+        source_map: dict[str, Source],
+        source_by_uri: dict[str, Source],
         stats: IndexStats,
         workers: int,
     ) -> None:
@@ -219,7 +225,7 @@ class IngestionService:
                 for future in as_completed(futures):
                     parsed = future.result()
                     try:
-                        self._apply_parsed(project, parsed, stats)
+                        self._apply_parsed(project, parsed, source_map, source_by_uri, stats)
                         self._tasks.complete(parsed.task_id, utc_now_iso())
                     except Exception as exc:  # noqa: BLE001
                         stats.failed += 1
@@ -274,17 +280,17 @@ class IngestionService:
         self,
         project: Project,
         parsed: ParsedTask,
+        source_map: dict[str, Source],
+        source_by_uri: dict[str, Source],
         stats: IndexStats,
     ) -> None:
         if parsed.error or parsed.info is None or parsed.raw is None:
             raise RuntimeError(parsed.error or "解析结果为空")
         payload = parsed.payload
         source_id = payload.get("source_id")
-        source = self._sources.get(source_id) if source_id else None
+        source = source_map.get(source_id) if source_id else None
         if source is None:
-            source = self._sources.get_by_uri(
-                project.id, str(SourceType.FILE), parsed.info.relative_path
-            )
+            source = source_by_uri.get(parsed.info.relative_path)
         create_source = source is None
         update_source = False
         if source is None:
