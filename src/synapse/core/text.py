@@ -46,15 +46,15 @@ def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
         raw = match.group(0)
         if raw[0].isdigit():
             add(raw)
-        elif _CJK_RE.fullmatch(raw):
+        elif raw.isascii():
+            add(raw)
+            for part in _split_identifier_cached(raw):
+                add(part)
+        else:
             for char in raw:
                 add(char)
             for index in range(len(raw) - 1):
                 add(raw[index : index + 2])
-        else:
-            add(raw)
-            for part in _split_identifier_cached(raw):
-                add(part)
     return " ".join(tokens)
 
 
@@ -70,15 +70,14 @@ def build_fts_query(query: str, max_terms: int = 12) -> str | None:
 
     for match in _TOKEN_RE.finditer(text):
         raw = match.group(0)
-        if _CJK_RE.fullmatch(raw):
-            if len(raw) == 1:
-                add(raw)
-            else:
-                for index in range(len(raw) - 1):
-                    add(raw[index : index + 2])
-        else:
+        if raw.isascii():
             for part in _split_identifier_cached(raw) or (raw.lower(),):
                 add(part)
+        elif len(raw) == 1:
+            add(raw)
+        else:
+            for index in range(len(raw) - 1):
+                add(raw[index : index + 2])
 
     if not terms:
         return None
