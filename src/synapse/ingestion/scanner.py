@@ -57,7 +57,6 @@ class FileInfo:
 @dataclass(slots=True)
 class ScanResult:
     files: list[FileInfo] = field(default_factory=list)
-    ignored: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -86,32 +85,25 @@ class Scanner:
             kept_dirs: list[str] = []
             for dir_name in sorted(dir_names):
                 if dir_name in DEFAULT_IGNORED_DIRS:
-                    result.ignored += 1
                     continue
                 relative = (current / dir_name).relative_to(root).as_posix() + "/"
                 if self._is_ignored(spec, relative):
-                    result.ignored += 1
                     continue
                 if not self._follow_symlinks and (current / dir_name).is_symlink():
-                    result.ignored += 1
                     continue
                 kept_dirs.append(dir_name)
             dir_names[:] = kept_dirs
 
             for file_name in sorted(file_names):
                 if file_name.startswith("."):
-                    result.ignored += 1
                     continue
                 path = current / file_name
                 if path.suffix.lower() in _BINARY_SUFFIXES:
-                    result.ignored += 1
                     continue
                 if path.suffix.lower() not in supported:
-                    result.ignored += 1
                     continue
                 relative = relative_posix(root, path)
                 if self._is_ignored(spec, relative):
-                    result.ignored += 1
                     continue
                 try:
                     stat = path.stat()
@@ -119,7 +111,6 @@ class Scanner:
                     result.errors.append(f"{relative}: {exc}")
                     continue
                 if stat.st_size > self._max_file_bytes:
-                    result.ignored += 1
                     continue
                 try:
                     with path.open("rb") as handle:
@@ -128,7 +119,6 @@ class Scanner:
                     result.errors.append(f"{relative}: {exc}")
                     continue
                 if b"\x00" in sample:
-                    result.ignored += 1
                     continue
                 result.files.append(
                     FileInfo(
