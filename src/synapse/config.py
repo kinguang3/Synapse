@@ -54,12 +54,10 @@ class StorageSettings(BaseModel):
 
 class IndexingSettings(BaseModel):
     max_file_bytes: int = Field(default=2_000_000, ge=1024)
-    max_search_text_chars: int = Field(default=200_000, ge=1024)
     workers: int = Field(default=4, ge=1, le=32)
     lock_timeout_seconds: float = Field(default=30.0, ge=0.0)
     follow_symlinks: bool = False
     verify_content_hashes: bool = False
-    extra_include_suffixes: list[str] = Field(default_factory=list)
 
 
 class RetrievalSettings(BaseModel):
@@ -135,12 +133,10 @@ wal = true
 
 [indexing]
 max_file_bytes = 2000000
-max_search_text_chars = 200000
 workers = 4
 lock_timeout_seconds = 30.0
 follow_symlinks = false
 verify_content_hashes = false
-extra_include_suffixes = []
 
 [retrieval]
 default_limit = 10

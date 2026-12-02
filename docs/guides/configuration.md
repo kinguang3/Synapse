@@ -46,12 +46,10 @@ wal = true
 
 [indexing]
 max_file_bytes = 2000000
-max_search_text_chars = 200000
 workers = 4
 lock_timeout_seconds = 30.0
 follow_symlinks = false
 verify_content_hashes = false
-extra_include_suffixes = []
 
 [retrieval]
 default_limit = 10
@@ -85,12 +83,10 @@ format = "json"
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
 | `max_file_bytes` | `2000000` | 单文件大小上限 |
-| `max_search_text_chars` | `200000` | 搜索文本截断 |
 | `workers` | `4` | 解析线程数，1-32 |
 | `lock_timeout_seconds` | `30.0` | 获取项目索引锁的等待时间 |
 | `follow_symlinks` | `false` | 是否跟随符号链接 |
 | `verify_content_hashes` | `false` | 元数据未变时仍校验内容哈希 |
-| `extra_include_suffixes` | `[]` | 额外纳入扫描的后缀 |
 
 `verify_content_hashes=true` 会增加每次扫描的读取量，但能发现 mtime 和 size 都未变、内容却变化的情况。
 
