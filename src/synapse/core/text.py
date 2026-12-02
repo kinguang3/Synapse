@@ -7,7 +7,6 @@ from functools import lru_cache
 
 _CJK = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
 _TOKEN_RE = re.compile(rf"[A-Za-z_][A-Za-z0-9_]*|[{_CJK}]+|\d+")
-_CJK_RE = re.compile(rf"[{_CJK}]+")
 _CAMEL_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -19,16 +18,6 @@ def _split_identifier_cached(value: str) -> tuple[str, ...]:
 
 def split_identifier(value: str) -> list[str]:
     return list(_split_identifier_cached(value))
-
-
-def cjk_grams(value: str, include_unigrams: bool = True) -> list[str]:
-    grams: list[str] = []
-    for run in _CJK_RE.findall(value):
-        if include_unigrams:
-            grams.extend(run)
-        if len(run) > 1:
-            grams.extend(run[index : index + 2] for index in range(len(run) - 1))
-    return grams
 
 
 def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
