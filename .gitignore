@@ -21,7 +21,7 @@ build/
 *.db
 *.db-wal
 *.db-shm
-*.sqlite1
+*.sqlite
 *.sqlite3
 *.log
 debug.log
