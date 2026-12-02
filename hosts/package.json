@@ -4,7 +4,7 @@
   "description": "Local Synapse project memory, search and context in a shared editor sidebar.",
   "version": "0.1.1",
   "publisher": "synapse-local",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/kinguang3/Synapse.git"
