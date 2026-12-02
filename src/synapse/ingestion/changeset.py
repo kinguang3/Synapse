@@ -16,7 +16,6 @@ class FileChange:
     info: FileInfo
     source: Source | None = None
     content_hash: str | None = None
-    old_uri: str | None = None
 
 
 @dataclass(slots=True)
@@ -139,6 +138,5 @@ class ChangeDetector:
                 deleted_by_hash.pop(content_hash, None)
             change.kind = "renamed"
             change.source = source
-            change.old_uri = source.uri
             if source in deleted:
                 deleted.remove(source)
