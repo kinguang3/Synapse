@@ -9,11 +9,6 @@ from synapse.config import Settings
 from synapse.errors import InvalidArgument, ProjectNotFound
 
 
-def _build(tmp_path: Path):
-    settings = Settings(home=tmp_path / "home")
-    return build_application(settings)
-
-
 def _project(tmp_path: Path, name: str = "project") -> tuple[Path, Path, str]:
     root = tmp_path / name
     root.mkdir(parents=True, exist_ok=True)
