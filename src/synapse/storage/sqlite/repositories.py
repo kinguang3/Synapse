@@ -1301,10 +1301,15 @@ class TaskRepository:
             ]
 
     def complete(self, task_id: str, timestamp: str) -> None:
+        self.complete_many([task_id], timestamp)
+
+    def complete_many(self, task_ids: list[str], timestamp: str) -> None:
+        if not task_ids:
+            return
         with self._database.transaction() as connection:
-            connection.execute(
+            connection.executemany(
                 "UPDATE tasks SET status='succeeded', finished_at=?, updated_at=? WHERE id=?",
-                (timestamp, timestamp, task_id),
+                [(timestamp, timestamp, task_id) for task_id in task_ids],
             )
 
     def fail(self, task_id: str, error: str, timestamp: str) -> None:

@@ -222,16 +222,18 @@ class IngestionService:
                     executor.submit(self._parse_task, task, info_map): task
                     for task in tasks
                 }
+                completed: list[str] = []
                 for future in as_completed(futures):
                     parsed = future.result()
                     try:
                         self._apply_parsed(project, parsed, source_map, source_by_uri, stats)
-                        self._tasks.complete(parsed.task_id, utc_now_iso())
+                        completed.append(parsed.task_id)
                     except Exception as exc:  # noqa: BLE001
                         stats.failed += 1
                         message = f"{parsed.payload.get('relative_path')}: {exc}"
                         stats.errors.append(message)
                         self._tasks.fail(parsed.task_id, message, utc_now_iso())
+                self._tasks.complete_many(completed, utc_now_iso())
                 self._runs.update_progress(run_id, stats)
 
     def _parse_task(
