@@ -75,7 +75,12 @@ class KnowledgeService:
                 self._relations.delete_outgoing_for_nodes(affected, connection=connection)
             self._nodes.upsert_many(normalized.nodes, connection=connection)
             self._relations.upsert_many(normalized.relations, connection=connection)
-            self._refs.replace_for_source(source.id, normalized.refs, connection=connection)
+            self._refs.replace_for_source(
+                source.id,
+                normalized.refs,
+                connection=connection,
+                clear_existing=not create_source,
+            )
             self._sources.mark_indexed(
                 source.id,
                 content_hash=content_hash,

@@ -1135,10 +1135,16 @@ class RefRepository:
         refs: list[dict[str, Any]],
         *,
         connection: sqlite3.Connection | None = None,
+        clear_existing: bool = True,
     ) -> None:
         now = utc_now_iso()
         with _write_scope(self._database, connection) as managed:
-            managed.execute("DELETE FROM unresolved_refs WHERE source_id=?", (source_id,))
+            if clear_existing:
+                managed.execute(
+                    "DELETE FROM unresolved_refs WHERE source_id=?", (source_id,)
+                )
+            if not refs:
+                return
             managed.executemany(
                 """
                 INSERT INTO unresolved_refs(
