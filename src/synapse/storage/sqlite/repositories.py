@@ -4,6 +4,7 @@ import json
 import sqlite3
 from collections.abc import Iterable, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any
 
 from synapse.core.clock import utc_now_iso
@@ -295,10 +296,11 @@ class SourceRepository:
                     _json_dump(source.metadata),
                 ),
             )
-        result = self.get(source.id)
-        if result is None:
-            raise StorageError("来源创建后无法读取")
-        return result
+        return replace(
+            source,
+            created_at=source.created_at or now,
+            updated_at=source.updated_at or now,
+        )
 
     def update(
         self,
