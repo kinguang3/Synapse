@@ -19,4 +19,4 @@ def normalized_root(value: str | Path) -> str:
 
 
 def relative_posix(root: Path, path: Path) -> str:
-    return path.resolve().relative_to(root.resolve()).as_posix()
+    return path.relative_to(root).as_posix()
