@@ -61,18 +61,21 @@ class KnowledgeService:
                 self._sources.insert(source, connection=connection)
             elif update_source:
                 self._sources.update(source, connection=connection)
-            existing = (
-                {}
-                if create_source
-                else self._nodes.list_keys_for_source(source.id, connection=connection)
-            )
-            new_ids = {node.id for node in normalized.nodes}
-            stale_ids = [node_id for node_id in existing if node_id not in new_ids]
-            if stale_ids:
-                self._nodes.delete_by_ids(stale_ids, connection=connection)
-            affected = list(set(existing) | new_ids)
-            if affected and not create_source:
-                self._relations.delete_outgoing_for_nodes(affected, connection=connection)
+            if create_source:
+                existing: dict[str, str] = {}
+            else:
+                existing = self._nodes.list_keys_for_source(
+                    source.id, connection=connection
+                )
+                new_ids = {node.id for node in normalized.nodes}
+                stale_ids = [node_id for node_id in existing if node_id not in new_ids]
+                if stale_ids:
+                    self._nodes.delete_by_ids(stale_ids, connection=connection)
+                affected = list(set(existing) | new_ids)
+                if affected:
+                    self._relations.delete_outgoing_for_nodes(
+                        affected, connection=connection
+                    )
             self._nodes.upsert_many(normalized.nodes, connection=connection)
             self._relations.upsert_many(normalized.relations, connection=connection)
             self._refs.replace_for_source(
