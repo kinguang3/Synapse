@@ -23,28 +23,21 @@ def split_identifier(value: str) -> list[str]:
 def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
     text = unicodedata.normalize("NFKC", value[:max_chars])
     tokens: list[str] = []
-    seen: set[str] = set()
-
-    def add(token: str) -> None:
-        token = token.lower()
-        if token and token not in seen:
-            seen.add(token)
-            tokens.append(token)
+    append = tokens.append
 
     for match in _TOKEN_RE.finditer(text):
         raw = match.group(0)
         if raw[0].isdigit():
-            add(raw)
+            append(raw.lower())
         elif raw.isascii():
-            add(raw)
-            for part in _split_identifier_cached(raw):
-                add(part)
+            append(raw.lower())
+            tokens.extend(_split_identifier_cached(raw))
         else:
-            for char in raw:
-                add(char)
-            for index in range(len(raw) - 1):
-                add(raw[index : index + 2])
-    return " ".join(tokens)
+            lowered = raw.lower()
+            tokens.extend(lowered)
+            for index in range(len(lowered) - 1):
+                append(lowered[index : index + 2])
+    return " ".join(dict.fromkeys(tokens))
 
 
 def build_fts_query(query: str, max_terms: int = 12) -> str | None:
