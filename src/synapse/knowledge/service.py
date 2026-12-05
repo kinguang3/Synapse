@@ -58,6 +58,13 @@ class KnowledgeService:
         now = utc_now_iso()
         with self._database.transaction() as connection:
             if create_source:
+                source.content_hash = content_hash
+                source.size_bytes = size_bytes
+                source.mtime_ns = mtime_ns
+                source.parser_name = parser_name
+                source.parser_version = parser_version
+                source.indexed_at = now
+                source.updated_at = now
                 self._sources.insert(source, connection=connection)
             elif update_source:
                 self._sources.update(source, connection=connection)
@@ -84,16 +91,17 @@ class KnowledgeService:
                 connection=connection,
                 clear_existing=not create_source,
             )
-            self._sources.mark_indexed(
-                source.id,
-                content_hash=content_hash,
-                size_bytes=size_bytes,
-                mtime_ns=mtime_ns,
-                parser_name=parser_name,
-                parser_version=parser_version,
-                timestamp=now,
-                connection=connection,
-            )
+            if not create_source:
+                self._sources.mark_indexed(
+                    source.id,
+                    content_hash=content_hash,
+                    size_bytes=size_bytes,
+                    mtime_ns=mtime_ns,
+                    parser_name=parser_name,
+                    parser_version=parser_version,
+                    timestamp=now,
+                    connection=connection,
+                )
         return len(normalized.nodes), len(normalized.relations), len(normalized.refs)
 
     def delete_source(self, source_id: str) -> int:
