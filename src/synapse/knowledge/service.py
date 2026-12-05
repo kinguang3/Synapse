@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from synapse.core.clock import utc_now_iso
@@ -36,6 +39,21 @@ class KnowledgeService:
         self._refs = refs
         self._normalizer = normalizer or Normalizer()
 
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        with self._database.transaction() as connection:
+            yield connection
+
+    @contextmanager
+    def _write_transaction(
+        self, connection: sqlite3.Connection | None
+    ) -> Iterator[sqlite3.Connection]:
+        if connection is not None:
+            yield connection
+            return
+        with self._database.transaction() as managed:
+            yield managed
+
     def apply_file(
         self,
         *,
@@ -49,6 +67,7 @@ class KnowledgeService:
         parser_version: str,
         create_source: bool = False,
         update_source: bool = False,
+        connection: sqlite3.Connection | None = None,
     ) -> tuple[int, int, int]:
         normalized = self._normalizer.normalize(
             project_id=project_id,
@@ -56,7 +75,7 @@ class KnowledgeService:
             raw=raw,
         )
         now = utc_now_iso()
-        with self._database.transaction() as connection:
+        with self._write_transaction(connection) as connection:
             if create_source:
                 source.content_hash = content_hash
                 source.size_bytes = size_bytes

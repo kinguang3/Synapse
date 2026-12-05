@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -222,18 +223,35 @@ class IngestionService:
                     executor.submit(self._parse_task, task, info_map): task
                     for task in tasks
                 }
+                parsed_tasks = [future.result() for future in as_completed(futures)]
                 completed: list[str] = []
-                for future in as_completed(futures):
-                    parsed = future.result()
-                    try:
-                        self._apply_parsed(project, parsed, source_map, source_by_uri, stats)
-                        completed.append(parsed.task_id)
-                    except Exception as exc:  # noqa: BLE001
-                        stats.failed += 1
-                        message = f"{parsed.payload.get('relative_path')}: {exc}"
-                        stats.errors.append(message)
-                        self._tasks.fail(parsed.task_id, message, utc_now_iso())
-                self._tasks.complete_many(completed, utc_now_iso())
+                failed: list[tuple[str, str]] = []
+                with self._knowledge.transaction() as connection:
+                    for parsed in parsed_tasks:
+                        connection.execute("SAVEPOINT apply_task")
+                        try:
+                            self._apply_parsed(
+                                project,
+                                parsed,
+                                source_map,
+                                source_by_uri,
+                                stats,
+                                connection=connection,
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            connection.execute("ROLLBACK TO SAVEPOINT apply_task")
+                            connection.execute("RELEASE SAVEPOINT apply_task")
+                            stats.failed += 1
+                            message = f"{parsed.payload.get('relative_path')}: {exc}"
+                            stats.errors.append(message)
+                            failed.append((parsed.task_id, message))
+                        else:
+                            connection.execute("RELEASE SAVEPOINT apply_task")
+                            completed.append(parsed.task_id)
+                if completed:
+                    self._tasks.complete_many(completed, utc_now_iso())
+                for task_id, message in failed:
+                    self._tasks.fail(task_id, message, utc_now_iso())
                 self._runs.update_progress(run_id, stats)
 
     def _parse_task(
@@ -285,6 +303,8 @@ class IngestionService:
         source_map: dict[str, Source],
         source_by_uri: dict[str, Source],
         stats: IndexStats,
+        *,
+        connection: sqlite3.Connection | None = None,
     ) -> None:
         if parsed.error or parsed.info is None or parsed.raw is None:
             raise RuntimeError(parsed.error or "解析结果为空")
@@ -331,6 +351,7 @@ class IngestionService:
             parser_version=parsed.parser_version,
             create_source=create_source,
             update_source=update_source,
+            connection=connection,
         )
         stats.nodes_upserted += nodes
         stats.relations_upserted += relations
