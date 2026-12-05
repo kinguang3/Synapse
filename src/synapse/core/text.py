@@ -30,8 +30,11 @@ def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
         if raw[0].isdigit():
             append(raw.lower())
         elif raw.isascii():
-            append(raw.lower())
-            tokens.extend(_split_identifier_cached(raw))
+            if raw.isalpha() and raw.islower():
+                append(raw)
+            else:
+                append(raw.lower())
+                tokens.extend(_split_identifier_cached(raw))
         else:
             lowered = raw.lower()
             tokens.extend(lowered)
@@ -53,8 +56,11 @@ def build_fts_query(query: str, max_terms: int = 12) -> str | None:
     for match in _TOKEN_RE.finditer(text):
         raw = match.group(0)
         if raw.isascii():
-            for part in _split_identifier_cached(raw) or (raw.lower(),):
-                add(part)
+            if raw.isalpha() and raw.islower():
+                add(raw)
+            else:
+                for part in _split_identifier_cached(raw) or (raw.lower(),):
+                    add(part)
         elif len(raw) == 1:
             add(raw)
         else:
