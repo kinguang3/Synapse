@@ -143,15 +143,17 @@ class IngestionService:
             stats.renamed = changeset.renamed_count
             stats.changed = len(changeset.changes)
 
-            for info, source in changeset.touched:
-                self._sources.update_stat(
-                    source.id,
-                    size_bytes=info.size_bytes,
-                    mtime_ns=info.mtime_ns,
-                )
+            self._sources.update_stats_many(
+                [
+                    (source.id, info.size_bytes, info.mtime_ns)
+                    for info, source in changeset.touched
+                ]
+            )
 
-            for source in changeset.deleted:
-                stats.nodes_removed += self._knowledge.delete_source(source.id)
+            if changeset.deleted:
+                stats.nodes_removed += self._knowledge.delete_sources(
+                    [source.id for source in changeset.deleted]
+                )
 
             payloads = [
                 {

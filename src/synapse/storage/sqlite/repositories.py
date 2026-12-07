@@ -341,10 +341,20 @@ class SourceRepository:
         mtime_ns: int,
         connection: sqlite3.Connection | None = None,
     ) -> None:
+        self.update_stats_many([(source_id, size_bytes, mtime_ns)], connection=connection)
+
+    def update_stats_many(
+        self,
+        updates: list[tuple[str, int, int]],
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
+        if not updates:
+            return
         with _write_scope(self._database, connection) as managed:
-            managed.execute(
+            managed.executemany(
                 "UPDATE sources SET size_bytes=?, mtime_ns=? WHERE id=?",
-                (size_bytes, mtime_ns, source_id),
+                [(size_bytes, mtime_ns, source_id) for source_id, size_bytes, mtime_ns in updates],
             )
 
     def mark_deleted(
@@ -992,6 +1002,8 @@ class RelationRepository:
         per_node = {node_id: 0 for node_id in node_ids}
 
         def collect(column: str, ids: list[str]) -> None:
+            if len(result) >= total_limit:
+                return
             placeholders = ",".join("?" for _ in ids)
             conditions = [f"{column} IN ({placeholders})", "status='active'"]
             parameters: list[Any] = list(ids)
@@ -999,10 +1011,20 @@ class RelationRepository:
                 type_placeholders = ",".join("?" for _ in relation_types)
                 conditions.append(f"relation_type IN ({type_placeholders})")
                 parameters.extend(relation_types)
-            parameters.append(total_limit)
+            parameters.append(limit_per_node)
             rows = connection.execute(
-                f"SELECT * FROM relations WHERE {' AND '.join(conditions)} "
-                "ORDER BY confidence DESC, weight DESC LIMIT ?",
+                f"""
+                SELECT * FROM (
+                  SELECT relations.*,
+                         ROW_NUMBER() OVER (
+                           PARTITION BY {column}
+                           ORDER BY confidence DESC, weight DESC, id ASC
+                         ) AS neighbor_rank
+                  FROM relations
+                  WHERE {' AND '.join(conditions)}
+                ) AS ranked
+                WHERE neighbor_rank <= ?
+                """,
                 tuple(parameters),
             ).fetchall()
             for row in rows:
@@ -1011,7 +1033,11 @@ class RelationRepository:
                 relation = _relation_from_row(row)
                 if relation.id in seen:
                     continue
-                touched = relation.from_node_id if relation.from_node_id in per_node else relation.to_node_id
+                touched = (
+                    relation.from_node_id
+                    if relation.from_node_id in per_node
+                    else relation.to_node_id
+                )
                 if per_node.get(touched, 0) >= limit_per_node:
                     continue
                 seen.add(relation.id)

@@ -124,11 +124,18 @@ class KnowledgeService:
         return len(normalized.nodes), len(normalized.relations), len(normalized.refs)
 
     def delete_source(self, source_id: str) -> int:
+        return self.delete_sources([source_id])
+
+    def delete_sources(self, source_ids: list[str]) -> int:
+        if not source_ids:
+            return 0
         now = utc_now_iso()
+        removed = 0
         with self._database.transaction() as connection:
-            removed = self._nodes.delete_by_source(source_id, connection=connection)
-            self._refs.delete_for_source(source_id, connection=connection)
-            self._sources.mark_deleted(source_id, now, connection=connection)
+            for source_id in source_ids:
+                removed += self._nodes.delete_by_source(source_id, connection=connection)
+                self._refs.delete_for_source(source_id, connection=connection)
+                self._sources.mark_deleted(source_id, now, connection=connection)
         return removed
 
     def ingest_text(

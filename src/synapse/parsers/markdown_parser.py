@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +13,19 @@ from synapse.parsers.base import RawFile, RawNode, RawRef, RawRelation
 _FRONT_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$")
 
 
+_MARKDOWN_LOCAL = threading.local()
+
+
 def _make_markdown() -> MarkdownIt:
     return MarkdownIt("commonmark", {"html": False, "linkify": False}).use(front_matter_plugin)
+
+
+def _thread_markdown() -> MarkdownIt:
+    parser = getattr(_MARKDOWN_LOCAL, "parser", None)
+    if parser is None:
+        parser = _make_markdown()
+        _MARKDOWN_LOCAL.parser = parser
+    return parser
 
 
 def _parse_front_matter(content: str) -> dict[str, Any]:
@@ -44,7 +56,7 @@ class MarkdownParser:
         text = data.decode("utf-8", errors="replace")
         lines = text.splitlines(keepends=True)
         total_lines = max(1, len(lines))
-        tokens = _make_markdown().parse(text)
+        tokens = _thread_markdown().parse(text)
 
         metadata: dict[str, Any] = {}
         tags: list[str] = []

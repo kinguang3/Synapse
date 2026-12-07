@@ -40,6 +40,7 @@ class GraphExpander:
         for hop in range(depth):
             if not frontier or len(candidates) >= self._max_nodes:
                 break
+            frontier_ids = set(frontier)
             relations = self._relations.get_neighbors(
                 frontier,
                 direction="both",
@@ -48,7 +49,7 @@ class GraphExpander:
                 total_limit=max(20, len(frontier) * self._max_neighbors_per_node),
             )
             neighbor_ids = {
-                edge.to_node_id if edge.from_node_id in frontier else edge.from_node_id
+                edge.to_node_id if edge.from_node_id in frontier_ids else edge.from_node_id
                 for edge in relations
             }
             neighbor_nodes = {
@@ -59,7 +60,7 @@ class GraphExpander:
                 if len(candidates) >= self._max_nodes:
                     break
                 other_id = (
-                    edge.to_node_id if edge.from_node_id in frontier else edge.from_node_id
+                    edge.to_node_id if edge.from_node_id in frontier_ids else edge.from_node_id
                 )
                 node = neighbor_nodes.get(other_id)
                 if node is None:

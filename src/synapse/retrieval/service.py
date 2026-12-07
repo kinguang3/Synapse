@@ -196,6 +196,7 @@ class RetrievalService:
         for _ in range(depth):
             if not frontier:
                 break
+            frontier_ids = set(frontier)
             relations = self._relations.get_neighbors(
                 frontier,
                 direction=direction,
@@ -209,7 +210,7 @@ class RetrievalService:
             for edge in relations:
                 other_id = (
                     edge.to_node_id
-                    if edge.from_node_id in frontier
+                    if edge.from_node_id in frontier_ids
                     else edge.from_node_id
                 )
                 if other_id not in nodes:

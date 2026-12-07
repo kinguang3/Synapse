@@ -78,47 +78,67 @@ class Scanner:
         supported = self._registry.supported_suffixes
         result = ScanResult()
 
-        for current_root, dir_names, file_names in os.walk(
-            root, followlinks=self._follow_symlinks
-        ):
-            current = Path(current_root)
-            kept_dirs: list[str] = []
-            for dir_name in sorted(dir_names):
-                if dir_name in DEFAULT_IGNORED_DIRS:
-                    continue
-                relative = (current / dir_name).relative_to(root).as_posix() + "/"
-                if self._is_ignored(spec, relative):
-                    continue
-                if not self._follow_symlinks and (current / dir_name).is_symlink():
-                    continue
-                kept_dirs.append(dir_name)
-            dir_names[:] = kept_dirs
+        stack = [root]
+        seen_dirs: set[str] = set()
+        while stack:
+            current = stack.pop()
+            try:
+                current_id = os.path.normcase(str(current.resolve()))
+            except OSError as exc:
+                result.errors.append(f"{current}: {exc}")
+                continue
+            if current_id in seen_dirs:
+                continue
+            seen_dirs.add(current_id)
+            try:
+                entries = list(os.scandir(current))
+            except OSError as exc:
+                relative = "." if current == root else relative_posix(root, current)
+                result.errors.append(f"{relative}: {exc}")
+                continue
 
-            for file_name in sorted(file_names):
-                if file_name.startswith("."):
+            for entry in entries:
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=self._follow_symlinks)
+                    is_file = False if is_dir else entry.is_file(follow_symlinks=True)
+                except OSError as exc:
+                    result.errors.append(f"{entry.name}: {exc}")
                     continue
-                path = current / file_name
-                if path.suffix.lower() in _BINARY_SUFFIXES:
+                if is_dir:
+                    if entry.name in DEFAULT_IGNORED_DIRS:
+                        continue
+                    if not self._follow_symlinks and entry.is_symlink():
+                        continue
+                    directory = Path(entry.path)
+                    try:
+                        relative_dir = relative_posix(root, directory) + "/"
+                    except ValueError:
+                        continue
+                    if self._is_ignored(spec, relative_dir):
+                        continue
+                    stack.append(directory)
                     continue
-                if path.suffix.lower() not in supported:
+                if not is_file or entry.name.startswith("."):
+                    continue
+                path = Path(entry.path)
+                suffix = path.suffix.lower()
+                if suffix in _BINARY_SUFFIXES or suffix not in supported:
                     continue
                 relative = relative_posix(root, path)
                 if self._is_ignored(spec, relative):
                     continue
                 try:
-                    stat = path.stat()
+                    stat = entry.stat(follow_symlinks=True)
                 except OSError as exc:
                     result.errors.append(f"{relative}: {exc}")
                     continue
                 if stat.st_size > self._max_file_bytes:
                     continue
                 try:
-                    with path.open("rb") as handle:
-                        sample = handle.read(_BINARY_SAMPLE)
+                    if not self._looks_like_text(path):
+                        continue
                 except OSError as exc:
                     result.errors.append(f"{relative}: {exc}")
-                    continue
-                if b"\x00" in sample:
                     continue
                 result.files.append(
                     FileInfo(
@@ -135,3 +155,8 @@ class Scanner:
     @staticmethod
     def _is_ignored(spec: pathspec.PathSpec, relative_path: str) -> bool:
         return spec.match_file(relative_path)
+
+    @staticmethod
+    def _looks_like_text(path: Path) -> bool:
+        with path.open("rb") as handle:
+            return b"\x00" not in handle.read(_BINARY_SAMPLE)

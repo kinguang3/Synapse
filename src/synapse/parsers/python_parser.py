@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,15 @@ from synapse.parsers.base import RawFile, RawNode, RawRef, RawRelation
 
 _LANGUAGE = Language(tree_sitter_python.language())
 _BUILTINS = frozenset(dir(builtins))
+_PARSER_LOCAL = threading.local()
+
+
+def _thread_parser() -> Parser:
+    parser = getattr(_PARSER_LOCAL, "parser", None)
+    if parser is None:
+        parser = Parser(_LANGUAGE)
+        _PARSER_LOCAL.parser = parser
+    return parser
 
 
 def _slice(data: bytes, node: Any) -> str:
@@ -47,8 +57,7 @@ class PythonParser:
         return language == "python" or path.suffix.lower() == ".py"
 
     def parse(self, path: Path, relative_path: str, data: bytes) -> RawFile:
-        parser = Parser(_LANGUAGE)
-        tree = parser.parse(data)
+        tree = _thread_parser().parse(data)
         root = tree.root_node
 
         nodes: list[RawNode] = [
