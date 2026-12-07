@@ -36,7 +36,8 @@ button:disabled {
 .shell {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 100%;
 }
 
 .top {
@@ -222,10 +223,31 @@ input::placeholder {
 }
 
 .content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px;
+}
+
+.panel {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 10px 12px;
+}
+
+.panel[data-panel="graph"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#graph-root {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .panel[hidden],
@@ -460,9 +482,12 @@ input::placeholder {
 
 .sg-layout {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 7px;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
 }
 
 .sg-lenses {
@@ -590,6 +615,12 @@ input::placeholder {
   font-size: 9px;
 }
 
+.sg-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .sg-tools {
   display: flex;
   align-items: center;
@@ -627,6 +658,11 @@ input::placeholder {
   background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground));
 }
 
+.sg-action.is-active {
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-foreground);
+}
+
 .sg-primary {
   padding: 3px 7px;
   background: var(--vscode-button-background);
@@ -639,13 +675,14 @@ input::placeholder {
 
 .sg-stage {
   position: relative;
-  height: 340px;
-  min-height: 260px;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 220px;
   overflow: hidden;
   border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
   border-radius: 6px;
   background:
-    radial-gradient(circle at 50% 45%, rgba(127, 127, 127, 0.08), transparent 55%),
+    radial-gradient(circle at 50% 42%, rgba(127, 127, 127, 0.1), transparent 58%),
     var(--vscode-editor-background);
 }
 
@@ -679,13 +716,15 @@ input::placeholder {
 
 .sg-hud {
   position: absolute;
+  top: 8px;
   left: 8px;
-  bottom: 8px;
   z-index: 2;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  gap: 8px;
   max-width: calc(100% - 16px);
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
   pointer-events: none;
 }
 
@@ -702,24 +741,11 @@ input::placeholder {
   font-weight: 400;
 }
 
-.sg-hint {
-  max-width: 250px;
-  color: var(--vscode-descriptionForeground);
-  font-family: var(--vscode-editor-font-family);
-  font-size: 8px;
-  line-height: 1.4;
-}
-
 .sg-legend {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
   display: flex;
+  flex: 1 1 100%;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 2px 7px;
-  max-width: 58%;
+  gap: 2px 8px;
   pointer-events: none;
 }
 
@@ -848,18 +874,15 @@ input::placeholder {
 }
 
 .sg-detail {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  bottom: 7px;
-  z-index: 5;
-  width: min(290px, calc(100% - 14px));
+  position: relative;
+  flex: 0 1 220px;
+  width: auto;
+  max-height: 38%;
   padding: 9px;
   overflow: auto;
   border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
   border-radius: 6px;
   background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .sg-detail-head {
@@ -1064,7 +1087,7 @@ input::placeholder {
 
 @media (max-width: 280px) {
   .sg-stage {
-    height: 300px;
+    min-height: 180px;
   }
 
   .sg-filter {

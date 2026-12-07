@@ -110,6 +110,7 @@
     this.dpr = Math.min(2, global.devicePixelRatio || 1);
     this.width = 0;
     this.height = 0;
+    this.palette = null;
     this.bind();
     this.resize();
     this.observer = typeof ResizeObserver === 'function'
@@ -215,9 +216,10 @@
   SidebarGraphView.prototype.resize = function resize() {
     var rect = this.canvas.parentElement.getBoundingClientRect();
     this.width = Math.max(240, Math.round(rect.width));
-    this.height = Math.max(220, Math.round(rect.height));
+    this.height = Math.max(180, Math.round(rect.height));
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
+    this.palette = null;
     this.cancelCamera();
     this.draw();
   };
@@ -254,7 +256,7 @@
       return {
         id: node.id,
         title: node.title,
-        label: truncate(node.title, 28),
+        label: truncate(node.title, 18),
         type: node.type,
         kind: node.kind || 'node',
         synthetic: Boolean(node.synthetic),
@@ -278,8 +280,8 @@
       var currentNode = this.nodes[c];
       currentNode.color = CORE.nodeColor(currentNode);
       currentNode.baseRadius = currentNode.kind === 'group'
-        ? 8 + currentNode.salience * 5
-        : 4.5 + currentNode.salience * 8;
+        ? 10 + currentNode.salience * 4
+        : 6.5 + currentNode.salience * 5;
     }
     this.byId = new Map(this.nodes.map(function (node) { return [node.id, node]; }, this));
     if (this.selected && !this.byId.has(this.selected)) this.selected = null;
@@ -762,6 +764,7 @@
       }
     }
 
+    var theme = this.ensurePalette();
     for (var j = 0; j < this.nodes.length; j += 1) {
       var node = this.nodes[j];
       var radius = node.kind === 'group'
@@ -785,24 +788,26 @@
       if (node.id === selected) {
         ctx.beginPath();
         ctx.arc(node.x, node.y, radius + 5, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(250, 250, 250, 0.85)';
-        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = theme.ring;
+        ctx.lineWidth = 1.6;
         ctx.stroke();
       } else if (!dim) {
         shape(node, radius);
-        ctx.strokeStyle = 'rgba(9, 9, 11, 0.9)';
-        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = theme.stroke;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.2;
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
 
-    var showLabels = this.transform.k >= 0.75;
+    var showLabels = this.transform.k >= 0.85;
     var fontsSettled = !global.document || !global.document.fonts || global.document.fonts.status === 'loaded';
     for (var l = 0; l < this.nodes.length; l += 1) {
       var current = this.nodes[l];
       var focused = current.id === selected || current === hover;
-      var important = current.degree >= 7 && showLabels;
-      var always = showLabels && (current.kind === 'group' || this.nodes.length <= 40);
+      var important = current.degree >= 8 && showLabels;
+      var always = showLabels && (current.kind === 'group' || this.nodes.length <= 14);
       if (!focused && !important && !always) continue;
       if (current.x < minX || current.x > maxX || current.y < minY || current.y > maxY) continue;
       var labelRadius = current.baseRadius;
@@ -816,9 +821,11 @@
         labelWidth = ctx.measureText(label).width;
         if (fontsSettled) current[widthKey] = labelWidth;
       }
-      ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
+      ctx.fillStyle = theme.labelBg;
+      ctx.globalAlpha = 0.92;
       ctx.fillRect(current.x - labelWidth / 2 - 3, current.y - labelRadius - 17, labelWidth + 6, 14);
-      ctx.fillStyle = focused ? '#fafafa' : 'rgba(228, 228, 231, 0.7)';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = focused ? theme.labelFg : theme.labelMuted;
       ctx.fillText(label, current.x, current.y - labelRadius - 5);
     }
     ctx.restore();
@@ -1025,6 +1032,37 @@
     if (this.alpha > 0 || (!this.reducedMotion && this.adjacent.size)) this.start();
   };
 
+  SidebarGraphView.prototype.ensurePalette = function ensurePalette() {
+    if (this.palette) return this.palette;
+    var style = global.getComputedStyle ? global.getComputedStyle(this.canvas) : null;
+    function pick(name, fallback) {
+      if (!style || !style.getPropertyValue) return fallback;
+      var value = style.getPropertyValue(name).trim();
+      if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') return fallback;
+      return value;
+    }
+    this.palette = {
+      labelBg: pick('--vscode-editorWidget-background', 'rgba(24, 24, 27, 0.92)'),
+      labelFg: pick('--vscode-foreground', '#fafafa'),
+      labelMuted: pick('--vscode-descriptionForeground', 'rgba(228, 228, 231, 0.78)'),
+      ring: pick('--vscode-focusBorder', '#3794ff'),
+      stroke: pick('--vscode-editor-background', 'rgba(9, 9, 11, 0.9)')
+    };
+    return this.palette;
+  };
+
+  SidebarGraphView.prototype.zoomBy = function zoomBy(factor) {
+    this.cancelCamera();
+    var next = Math.min(3, Math.max(0.25, this.transform.k * factor));
+    var cx = this.width / 2;
+    var cy = this.height / 2;
+    var world = { x: (cx - this.transform.x) / this.transform.k, y: (cy - this.transform.y) / this.transform.k };
+    this.transform.k = next;
+    this.transform.x = cx - world.x * next;
+    this.transform.y = cy - world.y * next;
+    this.requestDraw();
+  };
+
   SidebarGraphView.prototype.fit = function fit() {
     if (!this.nodes.length) return;
     var minX = Infinity;
@@ -1070,12 +1108,17 @@
         '</form>' +
         '<div class="sg-memory" id="sg-memory" hidden><span class="sg-kicker">MEMORY</span>' +
           '<div class="sg-chips">' + memoryChips + '</div></div>' +
-        '<div class="sg-filter"><span class="sg-kicker">TYPE</span><div class="sg-chips" id="sg-types"></div></div>' +
-        '<div class="sg-filter"><span class="sg-kicker">RELATION</span><div class="sg-chips" id="sg-relations"></div></div>' +
+        '<div class="sg-filters" id="sg-filters" hidden>' +
+          '<div class="sg-filter"><span class="sg-kicker">TYPE</span><div class="sg-chips" id="sg-types"></div></div>' +
+          '<div class="sg-filter"><span class="sg-kicker">RELATION</span><div class="sg-chips" id="sg-relations"></div></div>' +
+        '</div>' +
         '<div class="sg-tools">' +
           '<label class="sg-limit"><span class="sg-kicker">LIMIT</span>' +
             '<select id="sg-limit">' + limitOptions + '</select></label>' +
+          '<button class="sg-action" type="button" id="sg-zoom-out" aria-label="缩小">−</button>' +
+          '<button class="sg-action" type="button" id="sg-zoom-in" aria-label="放大">+</button>' +
           '<button class="sg-action" type="button" id="sg-fit">Fit</button>' +
+          '<button class="sg-action" type="button" id="sg-filters-toggle" aria-expanded="false">筛选</button>' +
           '<button class="sg-action" type="button" id="sg-reload">Reload</button>' +
         '</div>' +
       '</div>' +
@@ -1084,21 +1127,20 @@
         '<div class="sg-hud">' +
           '<div class="sg-hud-row"><span><b id="sg-hud-nodes">0</b> nodes</span>' +
             '<span><b id="sg-hud-edges">0</b> edges</span>' +
-            '<span><b id="sg-hud-zoom">100%</b> zoom</span></div>' +
-          '<div class="sg-hint" id="sg-hint"></div>' +
+            '<span><b id="sg-hud-zoom">100%</b></span></div>' +
         '</div>' +
-        '<div class="sg-legend" id="sg-legend"></div>' +
         '<div class="sg-empty" id="sg-empty" hidden><div class="sg-empty-title"></div>' +
           '<div class="sg-empty-detail"></div></div>' +
         '<div class="sg-truncated" id="sg-truncated" hidden><span>TRUNCATED</span></div>' +
         '<div class="sg-tip" id="sg-tip" hidden></div>' +
-        '<aside class="sg-detail" id="sg-detail" hidden aria-label="节点详情"></aside>' +
       '</div>' +
+      '<aside class="sg-detail" id="sg-detail" hidden aria-label="节点详情"></aside>' +
       '<div class="sg-statusbar">' +
         '<span>NODES <b id="sg-node-count">0</b></span>' +
         '<span>RELATIONS <b id="sg-edge-count">0</b></span>' +
         '<span>VIEW <b id="sg-view-count">Architecture</b></span>' +
         '<span class="sg-status-note" id="sg-status-note"></span>' +
+        '<div class="sg-legend" id="sg-legend"></div>' +
       '</div>' +
       '</div>';
   }
@@ -1117,6 +1159,7 @@
       epoch: 0,
       detailEpoch: 0,
       focusId: null,
+      filtersOpen: false,
       settings: CORE.normalizeGraphSettings(ctx.getGraphSettings ? ctx.getGraphSettings() : null),
       graph: null
     };
@@ -1187,7 +1230,7 @@
       setText(elements.nodeCount, stats.nodes);
       setText(elements.edgeCount, stats.edges);
       setText(elements.viewCount, CORE.viewFor(currentView()).label);
-      setText(elements.hint, CORE.viewFor(currentView()).hint);
+      var hint = CORE.viewFor(currentView()).hint;
 
       if (elements.legend) {
         var types = Object.keys(stats.byType).sort(function (a, b) {
@@ -1211,6 +1254,7 @@
       if (stats.synthetic) bits.push(stats.synthetic + ' derived groups');
       if (cfg.total != null) bits.push(cfg.total + ' memories total');
       if (cfg.truncated) bits.push('result truncated by LIMIT');
+      if (!bits.length) bits.push(hint);
       setText(elements.statusNote, bits.join(' · '));
     }
 
@@ -1723,12 +1767,22 @@
         (relatedHtml || '<div class="sg-detail-text">no related nodes</div>');
     }
 
+    function relayout() {
+      if (!graph) return;
+      if (global.requestAnimationFrame) {
+        global.requestAnimationFrame(function () { graph.resize(); });
+        return;
+      }
+      graph.resize();
+    }
+
     function closeDetail() {
       state.detailId = null;
       if (!elements.detail) return;
       elements.detail.hidden = true;
       elements.detail.innerHTML = '';
       if (graph) graph.clearSelection();
+      relayout();
     }
 
     async function ensureNode(id) {
@@ -1753,11 +1807,14 @@
           elements.detail.hidden = false;
           elements.detail.innerHTML = '<div class="sg-error">' +
             esc(String((error && error.message) || error)) + '</div>';
+          relayout();
           return;
         }
       }
       if (graph) graph.select(nodeId);
+      var opening = elements.detail.hidden;
       elements.detail.hidden = false;
+      if (opening) relayout();
       if (node.synthetic) {
         elements.detail.innerHTML = groupDetailHtml(node);
         wireDetail(node, null);
@@ -1860,6 +1917,19 @@
       elements.fit.addEventListener('click', function () {
         if (graph) graph.fit();
       });
+      elements.zoomIn.addEventListener('click', function () {
+        if (graph) graph.zoomBy(1.15);
+      });
+      elements.zoomOut.addEventListener('click', function () {
+        if (graph) graph.zoomBy(0.87);
+      });
+      elements.filtersToggle.addEventListener('click', function () {
+        state.filtersOpen = !state.filtersOpen;
+        if (elements.filters) elements.filters.hidden = !state.filtersOpen;
+        elements.filtersToggle.classList.toggle('is-active', state.filtersOpen);
+        elements.filtersToggle.setAttribute('aria-expanded', state.filtersOpen ? 'true' : 'false');
+        if (graph) graph.resize();
+      });
       elements.reload.addEventListener('click', function () {
         state.capabilities = null;
         state.capabilitiesProject = '';
@@ -1907,9 +1977,13 @@
         searchForm: root.querySelector('#sg-search-form'),
         search: root.querySelector('#sg-q'),
         memory: root.querySelector('#sg-memory'),
+        filters: root.querySelector('#sg-filters'),
+        filtersToggle: root.querySelector('#sg-filters-toggle'),
         types: root.querySelector('#sg-types'),
         relations: root.querySelector('#sg-relations'),
         limit: root.querySelector('#sg-limit'),
+        zoomIn: root.querySelector('#sg-zoom-in'),
+        zoomOut: root.querySelector('#sg-zoom-out'),
         fit: root.querySelector('#sg-fit'),
         reload: root.querySelector('#sg-reload'),
         stage: root.querySelector('#sg-stage'),
@@ -1917,7 +1991,6 @@
         hudNodes: root.querySelector('#sg-hud-nodes'),
         hudEdges: root.querySelector('#sg-hud-edges'),
         hudZoom: root.querySelector('#sg-hud-zoom'),
-        hint: root.querySelector('#sg-hint'),
         legend: root.querySelector('#sg-legend'),
         empty: root.querySelector('#sg-empty'),
         truncated: root.querySelector('#sg-truncated'),
