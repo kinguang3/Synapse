@@ -250,11 +250,22 @@ class IngestionService:
                         else:
                             connection.execute("RELEASE SAVEPOINT apply_task")
                             completed.append(parsed.task_id)
-                if completed:
-                    self._tasks.complete_many(completed, utc_now_iso())
-                for task_id, message in failed:
-                    self._tasks.fail(task_id, message, utc_now_iso())
-                self._runs.update_progress(run_id, stats)
+                timestamp = utc_now_iso()
+                with self._knowledge.transaction() as connection:
+                    if completed:
+                        self._tasks.complete_many(
+                            completed, timestamp, connection=connection
+                        )
+                    for task_id, message in failed:
+                        self._tasks.fail(
+                            task_id,
+                            message,
+                            timestamp,
+                            connection=connection,
+                        )
+                    self._runs.update_progress(
+                        run_id, stats, connection=connection
+                    )
 
     def _parse_task(
         self,

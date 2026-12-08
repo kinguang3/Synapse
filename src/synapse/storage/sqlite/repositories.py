@@ -1329,18 +1329,31 @@ class TaskRepository:
     def complete(self, task_id: str, timestamp: str) -> None:
         self.complete_many([task_id], timestamp)
 
-    def complete_many(self, task_ids: list[str], timestamp: str) -> None:
+    def complete_many(
+        self,
+        task_ids: list[str],
+        timestamp: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
         if not task_ids:
             return
-        with self._database.transaction() as connection:
-            connection.executemany(
+        with _write_scope(self._database, connection) as managed:
+            managed.executemany(
                 "UPDATE tasks SET status='succeeded', finished_at=?, updated_at=? WHERE id=?",
                 [(timestamp, timestamp, task_id) for task_id in task_ids],
             )
 
-    def fail(self, task_id: str, error: str, timestamp: str) -> None:
-        with self._database.transaction() as connection:
-            connection.execute(
+    def fail(
+        self,
+        task_id: str,
+        error: str,
+        timestamp: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
+        with _write_scope(self._database, connection) as managed:
+            managed.execute(
                 """
                 UPDATE tasks SET
                   status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
@@ -1426,9 +1439,15 @@ class IndexRunRepository:
             )
             return cursor.rowcount
 
-    def update_progress(self, run_id: str, stats: IndexStats) -> None:
-        with self._database.transaction() as connection:
-            connection.execute(
+    def update_progress(
+        self,
+        run_id: str,
+        stats: IndexStats,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> None:
+        with _write_scope(self._database, connection) as managed:
+            managed.execute(
                 "UPDATE index_runs SET stats_json=? WHERE id=?",
                 (_json_dump(stats.to_dict()), run_id),
             )
