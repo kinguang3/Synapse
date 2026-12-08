@@ -27,8 +27,7 @@ def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
     def add(token: str) -> None:
         tokens.setdefault(token, None)
 
-    for match in _TOKEN_RE.finditer(text):
-        raw = match.group(0)
+    for raw in _TOKEN_RE.findall(text):
         if raw[0].isdigit():
             add(raw.lower())
         elif raw.isascii():
@@ -57,8 +56,7 @@ def build_fts_query(query: str, max_terms: int = 12) -> str | None:
             seen.add(term)
             terms.append(term)
 
-    for match in _TOKEN_RE.finditer(text):
-        raw = match.group(0)
+    for raw in _TOKEN_RE.findall(text):
         if raw.isascii():
             if raw.isalpha() and raw.islower():
                 add(raw)
