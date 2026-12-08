@@ -226,8 +226,8 @@ class PythonParser:
             if function_node is None:
                 return None
             node_type = function_node.type
-            text = _slice(data, function_node).strip()
             if node_type == "identifier":
+                text = _slice(data, function_node).strip()
                 return None if text in _BUILTINS else text
             if node_type == "attribute":
                 obj = function_node.child_by_field_name("object")
@@ -236,18 +236,18 @@ class PythonParser:
                     return None
                 obj_text = _slice(data, obj).strip()
                 if obj_text in ("self", "cls"):
-                    return text
+                    return _slice(data, function_node).strip()
                 root = obj_text.split(".")[0]
                 if obj_text in module_aliases or root in module_aliases:
-                    return text
+                    return _slice(data, function_node).strip()
             return None
 
         def resolve_call(function_node: Any, class_qualified: str | None) -> str | None:
             if function_node is None:
                 return None
             node_type = function_node.type
-            text = _slice(data, function_node).strip()
             if node_type == "identifier":
+                text = _slice(data, function_node).strip()
                 if class_qualified:
                     key = symbol_map.get(f"{class_qualified}.{text}")
                     if key:
