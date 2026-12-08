@@ -88,33 +88,31 @@ class PythonParser:
             module_aliases.add(target)
             module_aliases.add(target.split(".")[0])
 
-        def collect_import_aliases(node: Any) -> None:
-            for child in node.named_children:
-                if child.type == "import_statement":
-                    for imported in child.named_children:
-                        if imported.type == "aliased_import":
-                            alias_node = imported.child_by_field_name("alias")
-                            name_node = imported.child_by_field_name("name")
-                            if alias_node is not None:
-                                module_aliases.add(_slice(data, alias_node))
-                            add_module_alias(_slice(data, name_node))
-                        else:
-                            add_module_alias(_slice(data, imported))
-                elif child.type == "import_from_statement":
-                    module_node = child.child_by_field_name("module_name")
-                    add_module_alias(_slice(data, module_node))
-                    for imported in child.named_children:
-                        if imported is module_node or imported.type == "wildcard_import":
-                            continue
-                        if imported.type == "aliased_import":
-                            alias_node = imported.child_by_field_name("alias")
-                            if alias_node is not None:
-                                module_aliases.add(_slice(data, alias_node))
-                            name_node = imported.child_by_field_name("name")
-                            module_aliases.add(_slice(data, name_node).split(".")[0])
-                        else:
-                            module_aliases.add(_slice(data, imported).split(".")[0])
-                collect_import_aliases(child)
+        def collect_import(node: Any) -> None:
+            if node.type == "import_statement":
+                for imported in node.named_children:
+                    if imported.type == "aliased_import":
+                        alias_node = imported.child_by_field_name("alias")
+                        name_node = imported.child_by_field_name("name")
+                        if alias_node is not None:
+                            module_aliases.add(_slice(data, alias_node))
+                        add_module_alias(_slice(data, name_node))
+                    else:
+                        add_module_alias(_slice(data, imported))
+            elif node.type == "import_from_statement":
+                module_node = node.child_by_field_name("module_name")
+                add_module_alias(_slice(data, module_node))
+                for imported in node.named_children:
+                    if imported is module_node or imported.type == "wildcard_import":
+                        continue
+                    if imported.type == "aliased_import":
+                        alias_node = imported.child_by_field_name("alias")
+                        if alias_node is not None:
+                            module_aliases.add(_slice(data, alias_node))
+                        name_node = imported.child_by_field_name("name")
+                        module_aliases.add(_slice(data, name_node).split(".")[0])
+                    else:
+                        module_aliases.add(_slice(data, imported).split(".")[0])
 
         def alloc_key(qualified_name: str) -> str:
             count = used_keys.get(qualified_name, 0) + 1
@@ -204,6 +202,8 @@ class PythonParser:
                     add_contains(owner_key, key)
                     if body is not None:
                         walk_definitions(body, [*scope, name], None, key)
+                elif child.type in ("import_statement", "import_from_statement"):
+                    collect_import(child)
                 else:
                     walk_definitions(child, scope, current_class, owner_key)
 
@@ -381,7 +381,6 @@ class PythonParser:
                     walk_references(child, scope, owner_key, class_qualified)
 
         try:
-            collect_import_aliases(root)
             walk_definitions(root, [], None, "file")
             walk_references(root, [], "file", None)
         except Exception as exc:  # noqa: BLE001
