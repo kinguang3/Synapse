@@ -310,37 +310,37 @@ class RetrievalService:
     ) -> dict[str, list[dict[str, Any]]]:
         if not node_ids:
             return {}
-        edges = self._relations.get_neighbors(
+        wanted = set(node_ids)
+        edges = self._relations.neighbor_summaries(
             node_ids,
             direction="both",
             limit_per_node=3,
             total_limit=max(12, len(node_ids) * 3),
         )
         other_ids = {
-            edge.to_node_id if edge.from_node_id in node_ids else edge.from_node_id
+            edge["to_node_id"]
+            if edge["from_node_id"] in wanted
+            else edge["from_node_id"]
             for edge in edges
         }
-        node_map = {node.id: node for node in self._nodes.get_many(sorted(other_ids))}
+        node_map = self._nodes.briefs_by_ids(sorted(other_ids))
         result: dict[str, list[dict[str, Any]]] = {node_id: [] for node_id in node_ids}
-        wanted = set(node_ids)
         for edge in edges:
-            pivot = edge.from_node_id if edge.from_node_id in wanted else edge.to_node_id
-            other_id = (
-                edge.to_node_id if edge.from_node_id == pivot else edge.from_node_id
-            )
+            from_node_id = edge["from_node_id"]
+            to_node_id = edge["to_node_id"]
+            pivot = from_node_id if from_node_id in wanted else to_node_id
+            other_id = to_node_id if from_node_id == pivot else from_node_id
             other = node_map.get(other_id)
             if other is None or len(result[pivot]) >= 3:
                 continue
             result[pivot].append(
                 {
-                    "relation_type": edge.relation_type.value,
-                    "direction": (
-                        "outgoing" if edge.from_node_id == pivot else "incoming"
-                    ),
-                    "node_id": other.id,
-                    "node_type": other.node_type.value,
-                    "title": other.title,
-                    "confidence": edge.confidence,
+                    "relation_type": edge["relation_type"],
+                    "direction": "outgoing" if from_node_id == pivot else "incoming",
+                    "node_id": other["node_id"],
+                    "node_type": other["node_type"],
+                    "title": other["title"],
+                    "confidence": edge["confidence"],
                 }
             )
         return result

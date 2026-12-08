@@ -759,6 +759,26 @@ class NodeRepository:
             for row in rows
         ]
 
+    def briefs_by_ids(self, node_ids: list[str]) -> dict[str, dict[str, Any]]:
+        if not node_ids:
+            return {}
+        placeholders = ",".join("?" for _ in node_ids)
+        rows = self._database.connect().execute(
+            f"""
+            SELECT id, node_type, title FROM nodes
+            WHERE id IN ({placeholders})
+            """,
+            tuple(node_ids),
+        ).fetchall()
+        return {
+            row["id"]: {
+                "node_id": row["id"],
+                "node_type": row["node_type"],
+                "title": row["title"],
+            }
+            for row in rows
+        }
+
     def counts(self, project_id: str) -> dict[str, int]:
         connection = self._database.connect()
         total = connection.execute(
@@ -996,19 +1016,20 @@ class RelationRepository:
             )
             return len(relations)
 
-    def get_neighbors(
+    def _neighbor_rows(
         self,
         node_ids: list[str],
         *,
-        direction: str = "both",
-        relation_types: list[str] | None = None,
-        limit_per_node: int = 8,
-        total_limit: int = 500,
-    ) -> list[Relation]:
+        direction: str,
+        relation_types: list[str] | None,
+        limit_per_node: int,
+        total_limit: int,
+        columns: str,
+    ) -> list[sqlite3.Row]:
         if not node_ids:
             return []
         connection = self._database.connect()
-        result: list[Relation] = []
+        result: list[sqlite3.Row] = []
         seen: set[str] = set()
         per_node = {node_id: 0 for node_id in node_ids}
 
@@ -1026,7 +1047,7 @@ class RelationRepository:
             rows = connection.execute(
                 f"""
                 SELECT * FROM (
-                  SELECT relations.*,
+                  SELECT {columns},
                          ROW_NUMBER() OVER (
                            PARTITION BY {column}
                            ORDER BY confidence DESC, weight DESC, id ASC
@@ -1041,19 +1062,17 @@ class RelationRepository:
             for row in rows:
                 if len(result) >= total_limit:
                     return
-                relation = _relation_from_row(row)
-                if relation.id in seen:
+                relation_id = str(row["id"])
+                if relation_id in seen:
                     continue
-                touched = (
-                    relation.from_node_id
-                    if relation.from_node_id in per_node
-                    else relation.to_node_id
-                )
+                from_node_id = str(row["from_node_id"])
+                to_node_id = str(row["to_node_id"])
+                touched = from_node_id if from_node_id in per_node else to_node_id
                 if per_node.get(touched, 0) >= limit_per_node:
                     continue
-                seen.add(relation.id)
+                seen.add(relation_id)
                 per_node[touched] = per_node.get(touched, 0) + 1
-                result.append(relation)
+                result.append(row)
 
         for chunk in _chunks(node_ids):
             if direction in ("out", "outgoing", "both"):
@@ -1061,6 +1080,56 @@ class RelationRepository:
             if direction in ("in", "incoming", "both"):
                 collect("to_node_id", list(chunk))
         return result
+
+    def get_neighbors(
+        self,
+        node_ids: list[str],
+        *,
+        direction: str = "both",
+        relation_types: list[str] | None = None,
+        limit_per_node: int = 8,
+        total_limit: int = 500,
+    ) -> list[Relation]:
+        rows = self._neighbor_rows(
+            node_ids,
+            direction=direction,
+            relation_types=relation_types,
+            limit_per_node=limit_per_node,
+            total_limit=total_limit,
+            columns="relations.*",
+        )
+        return [_relation_from_row(row) for row in rows]
+
+    def neighbor_summaries(
+        self,
+        node_ids: list[str],
+        *,
+        direction: str = "both",
+        relation_types: list[str] | None = None,
+        limit_per_node: int = 8,
+        total_limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        rows = self._neighbor_rows(
+            node_ids,
+            direction=direction,
+            relation_types=relation_types,
+            limit_per_node=limit_per_node,
+            total_limit=total_limit,
+            columns=(
+                "relations.id, relations.from_node_id, relations.to_node_id, "
+                "relations.relation_type, relations.confidence"
+            ),
+        )
+        return [
+            {
+                "id": row["id"],
+                "from_node_id": row["from_node_id"],
+                "to_node_id": row["to_node_id"],
+                "relation_type": row["relation_type"],
+                "confidence": float(row["confidence"]),
+            }
+            for row in rows
+        ]
 
     def delete_outgoing_for_nodes(
         self,
