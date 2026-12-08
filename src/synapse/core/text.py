@@ -21,28 +21,28 @@ def split_identifier(value: str) -> list[str]:
 
 
 def tokenize_for_search(value: str, max_chars: int = 200_000) -> str:
-    text = unicodedata.normalize("NFKC", value[:max_chars])
+    text = value[:max_chars]
+    if not text.isascii():
+        text = unicodedata.normalize("NFKC", text)
     tokens: dict[str, None] = {}
-
-    def add(token: str) -> None:
-        tokens.setdefault(token, None)
+    add = tokens.setdefault
 
     for raw in _TOKEN_RE.findall(text):
         if raw[0].isdigit():
-            add(raw.lower())
+            add(raw.lower(), None)
         elif raw.isascii():
             if raw.isalpha() and raw.islower():
-                add(raw)
+                add(raw, None)
             else:
-                add(raw.lower())
+                add(raw.lower(), None)
                 for part in _split_identifier_cached(raw):
-                    add(part)
+                    add(part, None)
         else:
             lowered = raw.lower()
             for char in lowered:
-                add(char)
+                add(char, None)
             for index in range(len(lowered) - 1):
-                add(lowered[index : index + 2])
+                add(lowered[index : index + 2], None)
     return " ".join(tokens)
 
 
