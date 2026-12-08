@@ -119,10 +119,10 @@ class ContextBuilder:
             project_id, [path for path, _ in ordered_paths]
         )
         for path, _score in ordered_paths:
-            node = module_map.get(path)
-            if node is None or path in selected:
+            brief = module_map.get(path)
+            if brief is None or path in selected:
                 continue
-            selected[path] = self._module_brief(node, reason="query_match")
+            selected[path] = {**brief, "reason": "query_match"}
             if len(selected) >= 12:
                 break
 
@@ -134,12 +134,10 @@ class ContextBuilder:
             )
             for row in structural:
                 path = row["path"]
-                node = module_map.get(path)
-                if node is None or path in selected:
+                brief = module_map.get(path)
+                if brief is None or path in selected:
                     continue
-                selected[path] = self._module_brief(
-                    node, reason="cross_module_links"
-                )
+                selected[path] = {**brief, "reason": "cross_module_links"}
                 if len(selected) >= 12:
                     break
 
@@ -193,14 +191,15 @@ class ContextBuilder:
         self,
         project_id: str,
         paths: list[str],
-    ) -> dict[str, KnowledgeNode]:
+    ) -> dict[str, dict[str, Any]]:
         if not paths:
             return {}
-        nodes = self._nodes.modules_for_paths(project_id, list(dict.fromkeys(paths)))
-        modules: dict[str, KnowledgeNode] = {}
-        for node in nodes:
-            if node.path and node.path not in modules:
-                modules[node.path] = node
+        briefs = self._nodes.briefs_for_paths(project_id, list(dict.fromkeys(paths)))
+        modules: dict[str, dict[str, Any]] = {}
+        for brief in briefs:
+            path = brief["path"]
+            if path and path not in modules:
+                modules[path] = brief
         return modules
 
     def _module_brief(

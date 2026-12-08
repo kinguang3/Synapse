@@ -725,19 +725,20 @@ class NodeRepository:
         ).fetchall()
         return [_node_from_row(row) for row in rows]
 
-    def modules_for_paths(
+    def briefs_for_paths(
         self,
         project_id: str,
         paths: list[str],
         *,
         limit: int = 500,
-    ) -> list[KnowledgeNode]:
+    ) -> list[dict[str, Any]]:
         if not paths:
             return []
         placeholders = ",".join("?" for _ in paths)
         rows = self._database.connect().execute(
             f"""
-            SELECT * FROM nodes
+            SELECT id, node_type, title, path, summary, salience
+            FROM nodes
             WHERE project_id=? AND status='active'
               AND node_type IN ('class','file','document')
               AND path IN ({placeholders})
@@ -746,7 +747,17 @@ class NodeRepository:
             """,
             (project_id, *paths, limit),
         ).fetchall()
-        return [_node_from_row(row) for row in rows]
+        return [
+            {
+                "node_id": row["id"],
+                "node_type": row["node_type"],
+                "title": row["title"],
+                "path": row["path"],
+                "summary": row["summary"],
+                "salience": float(row["salience"]),
+            }
+            for row in rows
+        ]
 
     def counts(self, project_id: str) -> dict[str, int]:
         connection = self._database.connect()
