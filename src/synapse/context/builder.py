@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,69 @@ _TECH_FILES = {
 }
 
 _CODE_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.:]*")
+_MISSING_FILE = (0, 0)
+
+
+def _file_state(path: Path) -> tuple[int, int]:
+    try:
+        stat = path.stat()
+    except OSError:
+        return _MISSING_FILE
+    return stat.st_mtime_ns, stat.st_size
+
+
+@lru_cache(maxsize=64)
+def _cached_dependencies(
+    pyproject_path: str,
+    pyproject_state: tuple[int, int],
+    requirements_path: str,
+    requirements_state: tuple[int, int],
+    package_path: str,
+    package_state: tuple[int, int],
+) -> tuple[str, ...]:
+    names: list[str] = []
+    if pyproject_state != _MISSING_FILE:
+        try:
+            data = tomllib.loads(Path(pyproject_path).read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            data = {}
+        project_data = data.get("project", {})
+        for dependency in project_data.get("dependencies", []) or []:
+            name = _dependency_name(str(dependency))
+            if name:
+                names.append(name)
+        poetry = data.get("tool", {}).get("poetry", {})
+        for dependency in poetry.get("dependencies") or {}:
+            if dependency.lower() != "python":
+                names.append(dependency)
+        build = data.get("build-system", {})
+        for requirement in build.get("requires", []) or []:
+            name = _dependency_name(str(requirement))
+            if name:
+                names.append(name)
+
+    if requirements_state != _MISSING_FILE:
+        try:
+            lines = (
+                Path(requirements_path)
+                .read_text(encoding="utf-8")
+                .splitlines()
+            )
+        except OSError:
+            lines = []
+        for line in lines:
+            name = _dependency_name(line)
+            if name:
+                names.append(name)
+
+    if package_state != _MISSING_FILE:
+        try:
+            data = json.loads(Path(package_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            data = {}
+        for key in ("dependencies", "devDependencies"):
+            names.extend((data.get(key) or {}).keys())
+    return tuple(names)
 
 
 class ContextBuilder:
@@ -273,48 +337,19 @@ class ContextBuilder:
         return _dedupe(names)[:20]
 
     def _dependencies(self, root: Path) -> list[str]:
-        names: list[str] = []
         pyproject = root / "pyproject.toml"
-        if pyproject.is_file():
-            try:
-                data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                data = {}
-            project_data = data.get("project", {})
-            for dependency in project_data.get("dependencies", []) or []:
-                name = _dependency_name(str(dependency))
-                if name:
-                    names.append(name)
-            poetry = data.get("tool", {}).get("poetry", {})
-            for dependency in (poetry.get("dependencies") or {}):
-                if dependency.lower() != "python":
-                    names.append(dependency)
-            build = data.get("build-system", {})
-            for requirement in build.get("requires", []) or []:
-                name = _dependency_name(str(requirement))
-                if name:
-                    names.append(name)
-
         requirements = root / "requirements.txt"
-        if requirements.is_file():
-            try:
-                lines = requirements.read_text(encoding="utf-8").splitlines()
-            except OSError:
-                lines = []
-            for line in lines:
-                name = _dependency_name(line)
-                if name:
-                    names.append(name)
-
         package_json = root / "package.json"
-        if package_json.is_file():
-            try:
-                data = json.loads(package_json.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                data = {}
-            for key in ("dependencies", "devDependencies"):
-                names.extend((data.get(key) or {}).keys())
-        return names
+        return list(
+            _cached_dependencies(
+                str(pyproject),
+                _file_state(pyproject),
+                str(requirements),
+                _file_state(requirements),
+                str(package_json),
+                _file_state(package_json),
+            )
+        )
 
     def _trim(
         self,
