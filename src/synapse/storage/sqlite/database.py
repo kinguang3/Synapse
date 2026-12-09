@@ -23,6 +23,7 @@ class Database:
         self._wal = wal
         self._local = threading.local()
         self._write_lock = threading.RLock()
+        self._revision = 0
 
     def _new_connection(self) -> sqlite3.Connection:
         connection = sqlite3.connect(
@@ -48,6 +49,14 @@ class Database:
             self._local.connection = connection
         return connection
 
+    @property
+    def revision(self) -> int:
+        return self._revision
+
+    def data_version(self) -> int:
+        row = self.connect().execute("PRAGMA data_version").fetchone()
+        return int(row[0]) if row else 0
+
     @contextmanager
     def transaction(self, *, write: bool = True) -> Iterator[sqlite3.Connection]:
         connection = self.connect()
@@ -63,6 +72,7 @@ class Database:
                 raise
             else:
                 connection.execute("COMMIT")
+                self._revision += 1
 
     def initialize(self) -> list[int]:
         applied = MigrationRunner(self).apply_all()

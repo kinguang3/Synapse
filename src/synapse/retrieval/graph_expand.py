@@ -56,10 +56,7 @@ class GraphExpander:
             }
             neighbor_nodes = {
                 node.id: node
-                for node in self._nodes.get_many(
-                    sorted(neighbor_ids),
-                    include_metadata=False,
-                )
+                for node in self._nodes.get_many_for_ranking(sorted(neighbor_ids))
             }
             next_frontier: list[str] = []
             for edge in relations:

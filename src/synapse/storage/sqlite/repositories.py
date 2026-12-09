@@ -138,6 +138,40 @@ def _node_from_row(row: sqlite3.Row, *, include_metadata: bool = True) -> Knowle
     )
 
 
+def _ranking_node_from_row(row: sqlite3.Row) -> KnowledgeNode:
+    return KnowledgeNode(
+        pk=row["pk"],
+        id=row["id"],
+        project_id=row["project_id"],
+        source_id=None,
+        node_type=NodeType(row["node_type"]),
+        node_key="",
+        version=0,
+        title=row["title"],
+        content=row["content"],
+        search_text="",
+        tags="",
+        content_hash="",
+        summary=row["summary"],
+        language=row["language"],
+        path=row["path"],
+        start_line=row["start_line"],
+        end_line=row["end_line"],
+        symbol_kind=None,
+        qualified_name=None,
+        qualified_name_norm=None,
+        status=NodeStatus(row["status"]),
+        salience=float(row["salience"]),
+        confidence=float(row["confidence"]),
+        memory_type=None,
+        provenance=Provenance.AST,
+        created_at="",
+        updated_at=row["updated_at"],
+        accessed_at=None,
+        access_count=0,
+    )
+
+
 def _relation_from_row(row: sqlite3.Row) -> Relation:
     return Relation(
         id=row["id"],
@@ -454,6 +488,25 @@ class NodeRepository:
             nodes.extend(
                 _node_from_row(row, include_metadata=include_metadata) for row in rows
             )
+        return nodes
+
+    def get_many_for_ranking(self, node_ids: list[str]) -> list[KnowledgeNode]:
+        if not node_ids:
+            return []
+        nodes: list[KnowledgeNode] = []
+        connection = self._database.connect()
+        for chunk in _chunks(node_ids):
+            placeholders = ",".join("?" for _ in chunk)
+            rows = connection.execute(
+                f"""
+                SELECT pk, id, project_id, node_type, title, content, summary,
+                       language, path, start_line, end_line, status, salience,
+                       confidence, updated_at
+                FROM nodes WHERE id IN ({placeholders})
+                """,
+                tuple(chunk),
+            ).fetchall()
+            nodes.extend(_ranking_node_from_row(row) for row in rows)
         return nodes
 
     def list_keys_for_source(
@@ -983,6 +1036,9 @@ class NodeRepository:
 class RelationRepository:
     def __init__(self, database: Database) -> None:
         self._database = database
+        self._path_count_cache: dict[
+            str, tuple[tuple[int, int, tuple[str, ...], int], list[dict[str, Any]]]
+        ] = {}
 
     def get(self, relation_id: str) -> Relation | None:
         row = self._database.connect().execute(
@@ -1230,6 +1286,15 @@ class RelationRepository:
         exclude_relation_types: tuple[str, ...] = ("CONTAINS",),
         limit: int = 200,
     ) -> list[dict[str, Any]]:
+        cache_key = (
+            self._database.revision,
+            self._database.data_version(),
+            exclude_relation_types,
+            limit,
+        )
+        cached = self._path_count_cache.get(project_id)
+        if cached is not None and cached[0] == cache_key:
+            return [dict(row) for row in cached[1]]
         exclusion = ""
         exclusion_parameters: list[Any] = []
         if exclude_relation_types:
@@ -1272,7 +1337,7 @@ class RelationRepository:
                 limit,
             ),
         ).fetchall()
-        return [
+        result = [
             {
                 "path": str(row["path"]),
                 "neighbor_paths": int(row["neighbor_paths"]),
@@ -1280,6 +1345,8 @@ class RelationRepository:
             }
             for row in rows
         ]
+        self._path_count_cache[project_id] = (cache_key, result)
+        return result
 
     def counts(self, project_id: str) -> int:
         row = self._database.connect().execute(
