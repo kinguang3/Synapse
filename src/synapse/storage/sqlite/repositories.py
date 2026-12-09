@@ -264,6 +264,27 @@ class SourceRepository:
         ).fetchall()
         return [_source_from_row(row) for row in rows]
 
+    def active_summaries(self, project_id: str) -> list[dict[str, Any]]:
+        rows = self._database.connect().execute(
+            """
+            SELECT source_type, uri, language, mtime_ns, updated_at
+            FROM sources
+            WHERE project_id=? AND status='active'
+            ORDER BY uri
+            """,
+            (project_id,),
+        ).fetchall()
+        return [
+            {
+                "source_type": row["source_type"],
+                "uri": row["uri"],
+                "language": row["language"],
+                "mtime_ns": row["mtime_ns"],
+                "updated_at": row["updated_at"],
+            }
+            for row in rows
+        ]
+
     def insert(
         self,
         source: Source,
@@ -734,6 +755,45 @@ class NodeRepository:
         )
         return nodes
 
+    def memory_briefs(
+        self,
+        project_id: str,
+        *,
+        memory_type: str | None = None,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        conditions = [
+            "project_id=?",
+            "status='active'",
+            "node_type=?",
+        ]
+        parameters: list[Any] = [project_id, NodeType.MEMORY.value]
+        if memory_type:
+            conditions.append("memory_type=?")
+            parameters.append(memory_type)
+        parameters.append(limit)
+        rows = self._database.connect().execute(
+            f"""
+            SELECT id, node_type, title, path, summary, salience
+            FROM nodes
+            WHERE {' AND '.join(conditions)}
+            ORDER BY updated_at DESC, created_at DESC, id ASC
+            LIMIT ?
+            """,
+            tuple(parameters),
+        ).fetchall()
+        return [
+            {
+                "node_id": row["id"],
+                "node_type": row["node_type"],
+                "title": row["title"],
+                "path": row["path"],
+                "summary": row["summary"],
+                "salience": float(row["salience"]),
+            }
+            for row in rows
+        ]
+
     def all_for_project(self, project_id: str, *, limit: int = 100_000) -> list[KnowledgeNode]:
         rows = self._database.connect().execute(
             "SELECT * FROM nodes WHERE project_id=? AND status='active' LIMIT ?",
@@ -796,16 +856,12 @@ class NodeRepository:
         }
 
     def counts(self, project_id: str) -> dict[str, int]:
-        connection = self._database.connect()
-        total = connection.execute(
-            "SELECT COUNT(*) AS count FROM nodes WHERE project_id=?", (project_id,)
-        ).fetchone()
-        rows = connection.execute(
+        rows = self._database.connect().execute(
             "SELECT node_type, COUNT(*) AS count FROM nodes WHERE project_id=? GROUP BY node_type",
             (project_id,),
         ).fetchall()
         result = {str(row["node_type"]): int(row["count"]) for row in rows}
-        result["total"] = int(total["count"])
+        result["total"] = sum(result.values())
         return result
 
     def structure_page(

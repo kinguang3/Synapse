@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from synapse.core.text import estimate_tokens
-from synapse.domain.enums import MemoryType, NodeType, SourceStatus, SourceType
+from synapse.domain.enums import MemoryType, NodeType, SourceType
 from synapse.domain.models import KnowledgeNode
 from synapse.retrieval.service import RetrievalService
 from synapse.storage.sqlite.repositories import (
@@ -123,15 +123,19 @@ class ContextBuilder:
         root = Path(project.root_path)
         query = query.strip() if query and query.strip() else None
         node_counts = self._nodes.counts(project.id)
-        sources = self._sources.list_for_project(project.id)
-        active_sources = [source for source in sources if source.status is SourceStatus.ACTIVE]
+        active_sources = self._sources.active_summaries(project.id)
+        active_file_sources = [
+            source
+            for source in active_sources
+            if source["source_type"] == SourceType.FILE.value
+        ]
         top_modules = self._top_modules(project.id, query=query)
         selected_paths = {
             module["path"] for module in top_modules if module.get("path")
         }
         decisions = self._decisions(project.id)
         recent_changes = self._recent_changes(
-            [source for source in active_sources if source.source_type is SourceType.FILE],
+            active_file_sources,
             preferred_paths=selected_paths if query else set(),
         )
 
@@ -277,12 +281,11 @@ class ContextBuilder:
         return payload
 
     def _decisions(self, project_id: str) -> list[dict[str, Any]]:
-        decisions = self._nodes.memories(
+        return self._nodes.memory_briefs(
             project_id,
             memory_type=MemoryType.DECISION.value,
             limit=10,
         )
-        return [self._node_brief(node) for node in decisions]
 
     def _recent_changes(
         self,
@@ -295,25 +298,26 @@ class ContextBuilder:
             path.rsplit("/", 1)[0] for path in preferred_paths if "/" in path
         }
 
-        def rank(source: Any) -> tuple[int, int, str]:
-            if source.uri in preferred_paths:
+        def rank(source: dict[str, Any]) -> tuple[int, int, str]:
+            uri = source["uri"]
+            if uri in preferred_paths:
                 relevance = 2
-            elif source.uri.rsplit("/", 1)[0] in preferred_dirs:
+            elif uri.rsplit("/", 1)[0] in preferred_dirs:
                 relevance = 1
             else:
                 relevance = 0
             return (
                 relevance,
-                source.mtime_ns or 0,
-                source.updated_at,
+                source["mtime_ns"] or 0,
+                source["updated_at"],
             )
 
         ordered = sorted(sources, key=rank, reverse=True)
         return [
             {
-                "path": source.uri,
-                "language": source.language,
-                "updated_at": source.updated_at,
+                "path": source["uri"],
+                "language": source["language"],
+                "updated_at": source["updated_at"],
             }
             for source in ordered[:10]
         ]
