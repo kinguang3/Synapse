@@ -100,7 +100,7 @@ def _source_from_row(row: sqlite3.Row) -> Source:
     )
 
 
-def _node_from_row(row: sqlite3.Row) -> KnowledgeNode:
+def _node_from_row(row: sqlite3.Row, *, include_metadata: bool = True) -> KnowledgeNode:
     entity_data = dict(row)
     return KnowledgeNode(
         pk=entity_data["pk"],
@@ -132,7 +132,9 @@ def _node_from_row(row: sqlite3.Row) -> KnowledgeNode:
         updated_at=entity_data["updated_at"],
         accessed_at=entity_data["accessed_at"],
         access_count=entity_data["access_count"],
-        metadata=_json_load(entity_data["metadata_json"], {}),
+        metadata=(
+            _json_load(entity_data["metadata_json"], {}) if include_metadata else {}
+        ),
     )
 
 
@@ -413,7 +415,12 @@ class NodeRepository:
         ).fetchone()
         return _node_from_row(row) if row else None
 
-    def get_many(self, node_ids: list[str]) -> list[KnowledgeNode]:
+    def get_many(
+        self,
+        node_ids: list[str],
+        *,
+        include_metadata: bool = True,
+    ) -> list[KnowledgeNode]:
         if not node_ids:
             return []
         nodes: list[KnowledgeNode] = []
@@ -423,7 +430,9 @@ class NodeRepository:
             rows = connection.execute(
                 f"SELECT * FROM nodes WHERE id IN ({placeholders})", tuple(chunk)
             ).fetchall()
-            nodes.extend(_node_from_row(row) for row in rows)
+            nodes.extend(
+                _node_from_row(row, include_metadata=include_metadata) for row in rows
+            )
         return nodes
 
     def list_keys_for_source(
