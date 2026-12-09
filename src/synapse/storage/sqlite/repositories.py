@@ -1117,7 +1117,7 @@ class RelationRepository:
             total_limit=total_limit,
             columns=(
                 "relations.id, relations.from_node_id, relations.to_node_id, "
-                "relations.relation_type, relations.confidence"
+                "relations.relation_type, relations.confidence, relations.weight"
             ),
         )
         return [
@@ -1127,6 +1127,7 @@ class RelationRepository:
                 "to_node_id": row["to_node_id"],
                 "relation_type": row["relation_type"],
                 "confidence": float(row["confidence"]),
+                "weight": float(row["weight"]),
             }
             for row in rows
         ]

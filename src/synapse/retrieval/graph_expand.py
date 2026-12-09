@@ -41,7 +41,7 @@ class GraphExpander:
             if not frontier or len(candidates) >= self._max_nodes:
                 break
             frontier_ids = set(frontier)
-            relations = self._relations.get_neighbors(
+            relations = self._relations.neighbor_summaries(
                 frontier,
                 direction="both",
                 relation_types=relation_types,
@@ -49,7 +49,9 @@ class GraphExpander:
                 total_limit=max(20, len(frontier) * self._max_neighbors_per_node),
             )
             neighbor_ids = {
-                edge.to_node_id if edge.from_node_id in frontier_ids else edge.from_node_id
+                edge["to_node_id"]
+                if edge["from_node_id"] in frontier_ids
+                else edge["from_node_id"]
                 for edge in relations
             }
             neighbor_nodes = {
@@ -60,12 +62,14 @@ class GraphExpander:
                 if len(candidates) >= self._max_nodes:
                     break
                 other_id = (
-                    edge.to_node_id if edge.from_node_id in frontier_ids else edge.from_node_id
+                    edge["to_node_id"]
+                    if edge["from_node_id"] in frontier_ids
+                    else edge["from_node_id"]
                 )
                 node = neighbor_nodes.get(other_id)
                 if node is None:
                     continue
-                graph_score = edge.confidence * edge.weight * (hop_decay**hop)
+                graph_score = edge["confidence"] * edge["weight"] * (hop_decay**hop)
                 existing = candidates.get(other_id)
                 if existing is not None:
                     if graph_score > existing.graph:
