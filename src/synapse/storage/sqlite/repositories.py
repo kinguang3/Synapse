@@ -101,7 +101,7 @@ def _source_from_row(row: sqlite3.Row) -> Source:
 
 
 def _node_from_row(row: sqlite3.Row, *, include_metadata: bool = True) -> KnowledgeNode:
-    entity_data = dict(row)
+    entity_data = row
     return KnowledgeNode(
         pk=entity_data["pk"],
         id=entity_data["id"],
@@ -594,7 +594,14 @@ class NodeRepository:
                 "全文索引不可用",
                 details={"error": str(exc)},
             ) from exc
-        return [(_node_from_row(row), float(row["rank"]), str(row["snippet"])) for row in rows]
+        return [
+            (
+                _node_from_row(row, include_metadata=False),
+                float(row["rank"]),
+                str(row["snippet"]),
+            )
+            for row in rows
+        ]
 
     def find_exact_symbols(
         self,
@@ -622,7 +629,7 @@ class NodeRepository:
             """,
             tuple(parameters),
         ).fetchall()
-        return [_node_from_row(row) for row in rows]
+        return [_node_from_row(row, include_metadata=False) for row in rows]
 
     def find_by_path(self, project_id: str, path: str) -> KnowledgeNode | None:
         row = self._database.connect().execute(
