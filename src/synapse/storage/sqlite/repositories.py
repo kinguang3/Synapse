@@ -1179,12 +1179,12 @@ class RelationRepository:
               SELECT from_node_id AS source_id, to_node_id AS target_id,
                      confidence, weight
               FROM relations
-              WHERE project_id=?{exclusion}
+              WHERE project_id=? AND status='active'{exclusion}
               UNION ALL
               SELECT to_node_id AS source_id, from_node_id AS target_id,
                      confidence, weight
               FROM relations
-              WHERE project_id=?{exclusion}
+              WHERE project_id=? AND status='active'{exclusion}
             )
             SELECT source.path AS path,
                    COUNT(DISTINCT target.path) AS neighbor_paths,
