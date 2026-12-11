@@ -42,6 +42,14 @@ def _file_state(path: Path) -> tuple[int, int]:
 
 
 @lru_cache(maxsize=64)
+def _cached_root_files(root_path: str, state: tuple[int, int]) -> frozenset[str]:
+    try:
+        return frozenset(entry.name for entry in Path(root_path).iterdir())
+    except OSError:
+        return frozenset()
+
+
+@lru_cache(maxsize=64)
 def _cached_dependencies(
     pyproject_path: str,
     pyproject_state: tuple[int, int],
@@ -333,9 +341,10 @@ class ContextBuilder:
         }
 
     def _tech_stack(self, root: Path) -> list[str]:
+        root_files = _cached_root_files(str(root), _file_state(root))
         names: list[str] = []
         for filename, label in _TECH_FILES.items():
-            if (root / filename).exists() and label not in names:
+            if filename in root_files and label not in names:
                 names.append(label)
         names.extend(self._dependencies(root))
         return _dedupe(names)[:20]

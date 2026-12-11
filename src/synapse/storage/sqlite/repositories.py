@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterable, Sequence
 from contextlib import contextmanager
@@ -36,6 +37,27 @@ from synapse.errors import IndexUnavailable, ProjectNotFound, StorageError
 from synapse.storage.sqlite.database import Database
 
 _CHUNK = 500
+_FTS_TERM_RE = re.compile(r'"([^"]+)"')
+
+
+def _fts_snippet(text: str, match_query: str) -> str:
+    if not text:
+        return ""
+    terms = [term for term in _FTS_TERM_RE.findall(match_query) if term]
+    if not terms:
+        return ""
+    lowered = text.lower()
+    positions = [lowered.find(term.lower()) for term in terms]
+    found = [position for position in positions if position >= 0]
+    if not found:
+        return ""
+    start = max(0, min(found) - 80)
+    window = text[start : start + 240]
+    pattern = re.compile(
+        "|".join(re.escape(term) for term in sorted(terms, key=len, reverse=True)),
+        re.IGNORECASE,
+    )
+    return pattern.sub(lambda match: f"[{match.group(0)}]", window)
 
 
 def _chunks(values: Sequence[Any], size: int = _CHUNK) -> Iterable[Sequence[Any]]:
@@ -278,6 +300,8 @@ class ProjectRepository:
 class SourceRepository:
     def __init__(self, database: Database) -> None:
         self._database = database
+        self._summary_cache_token: tuple[int, int] | None = None
+        self._summary_cache: dict[str, list[dict[str, Any]]] = {}
 
     def get(self, source_id: str) -> Source | None:
         row = self._database.connect().execute(
@@ -299,6 +323,13 @@ class SourceRepository:
         return [_source_from_row(row) for row in rows]
 
     def active_summaries(self, project_id: str) -> list[dict[str, Any]]:
+        token = (self._database.revision, self._database.data_version())
+        if token != self._summary_cache_token:
+            self._summary_cache_token = token
+            self._summary_cache.clear()
+        cached = self._summary_cache.get(project_id)
+        if cached is not None:
+            return [dict(row) for row in cached]
         rows = self._database.connect().execute(
             """
             SELECT source_type, uri, language, mtime_ns, updated_at
@@ -308,7 +339,7 @@ class SourceRepository:
             """,
             (project_id,),
         ).fetchall()
-        return [
+        result = [
             {
                 "source_type": row["source_type"],
                 "uri": row["uri"],
@@ -318,6 +349,10 @@ class SourceRepository:
             }
             for row in rows
         ]
+        self._summary_cache[project_id] = result
+        if len(self._summary_cache) > 64:
+            self._summary_cache.pop(next(iter(self._summary_cache)))
+        return result
 
     def insert(
         self,
@@ -463,6 +498,32 @@ class SourceRepository:
 class NodeRepository:
     def __init__(self, database: Database) -> None:
         self._database = database
+        self._briefs_cache_token: tuple[int, int] | None = None
+        self._briefs_path_cache: dict[
+            tuple[str, tuple[str, ...], int], list[dict[str, Any]]
+        ] = {}
+        self._memory_brief_cache: dict[
+            tuple[str, str | None, int], list[dict[str, Any]]
+        ] = {}
+        self._fts_cache: dict[
+            tuple[str, str | None, int, tuple[str, ...] | None, str | None],
+            list[tuple[KnowledgeNode, float, str]],
+        ] = {}
+        self._exact_cache: dict[
+            tuple[str, str | None, int], list[KnowledgeNode]
+        ] = {}
+        self._ranking_cache: dict[tuple[str, ...], list[KnowledgeNode]] = {}
+
+    def _refresh_caches(self) -> None:
+        token = (self._database.revision, self._database.data_version())
+        if token == self._briefs_cache_token:
+            return
+        self._briefs_cache_token = token
+        self._briefs_path_cache.clear()
+        self._memory_brief_cache.clear()
+        self._fts_cache.clear()
+        self._exact_cache.clear()
+        self._ranking_cache.clear()
 
     def get(self, node_id: str) -> KnowledgeNode | None:
         row = self._database.connect().execute(
@@ -493,6 +554,11 @@ class NodeRepository:
     def get_many_for_ranking(self, node_ids: list[str]) -> list[KnowledgeNode]:
         if not node_ids:
             return []
+        self._refresh_caches()
+        cache_key = tuple(node_ids)
+        cached = self._ranking_cache.get(cache_key)
+        if cached is not None:
+            return list(cached)
         nodes: list[KnowledgeNode] = []
         connection = self._database.connect()
         for chunk in _chunks(node_ids):
@@ -507,7 +573,10 @@ class NodeRepository:
                 tuple(chunk),
             ).fetchall()
             nodes.extend(_ranking_node_from_row(row) for row in rows)
-        return nodes
+        self._ranking_cache[cache_key] = nodes
+        if len(self._ranking_cache) > 64:
+            self._ranking_cache.pop(next(iter(self._ranking_cache)))
+        return list(nodes)
 
     def list_keys_for_source(
         self,
@@ -638,6 +707,18 @@ class NodeRepository:
         node_types: list[str] | None,
         path_prefix: str | None,
     ) -> list[tuple[KnowledgeNode, float, str]]:
+        self._refresh_caches()
+        node_types_key = tuple(node_types) if node_types is not None else None
+        cache_key = (
+            match_query,
+            project_id,
+            limit,
+            node_types_key,
+            path_prefix,
+        )
+        cached = self._fts_cache.get(cache_key)
+        if cached is not None:
+            return list(cached)
         conditions = ["node_fts MATCH ?", "nodes.status = 'active'"]
         parameters: list[Any] = [match_query]
         if project_id:
@@ -653,8 +734,7 @@ class NodeRepository:
         parameters.append(limit)
         sql = f"""
             SELECT nodes.*,
-                   bm25(node_fts, 5.0, 1.0, 2.0) AS rank,
-                   snippet(node_fts, 1, '[', ']', '…', 16) AS snippet
+                   bm25(node_fts, 5.0, 1.0, 2.0) AS rank
             FROM node_fts
             JOIN nodes ON nodes.pk = node_fts.rowid
             WHERE {' AND '.join(conditions)}
@@ -668,14 +748,15 @@ class NodeRepository:
                 "全文索引不可用",
                 details={"error": str(exc)},
             ) from exc
-        return [
-            (
-                _node_from_row(row, include_metadata=False),
-                float(row["rank"]),
-                str(row["snippet"]),
-            )
-            for row in rows
-        ]
+        result = []
+        for row in rows:
+            node = _node_from_row(row, include_metadata=False)
+            snippet = _fts_snippet(node.search_text, match_query)
+            result.append((node, float(row["rank"]), snippet))
+        self._fts_cache[cache_key] = result
+        if len(self._fts_cache) > 16:
+            self._fts_cache.pop(next(iter(self._fts_cache)))
+        return list(result)
 
     def find_exact_symbols(
         self,
@@ -684,6 +765,11 @@ class NodeRepository:
         project_id: str | None,
         limit: int,
     ) -> list[KnowledgeNode]:
+        self._refresh_caches()
+        cache_key = (normalized_query, project_id, limit)
+        cached = self._exact_cache.get(cache_key)
+        if cached is not None:
+            return list(cached)
         conditions = [
             "status = 'active'",
             "(qualified_name_norm = ? OR qualified_name_norm LIKE ?)",
@@ -703,7 +789,11 @@ class NodeRepository:
             """,
             tuple(parameters),
         ).fetchall()
-        return [_node_from_row(row, include_metadata=False) for row in rows]
+        result = [_node_from_row(row, include_metadata=False) for row in rows]
+        self._exact_cache[cache_key] = result
+        if len(self._exact_cache) > 16:
+            self._exact_cache.pop(next(iter(self._exact_cache)))
+        return list(result)
 
     def find_by_path(self, project_id: str, path: str) -> KnowledgeNode | None:
         row = self._database.connect().execute(
@@ -815,6 +905,11 @@ class NodeRepository:
         memory_type: str | None = None,
         limit: int = 10,
     ) -> list[dict[str, Any]]:
+        self._refresh_caches()
+        cache_key = (project_id, memory_type, limit)
+        cached = self._memory_brief_cache.get(cache_key)
+        if cached is not None:
+            return [dict(row) for row in cached]
         conditions = [
             "project_id=?",
             "status='active'",
@@ -835,7 +930,7 @@ class NodeRepository:
             """,
             tuple(parameters),
         ).fetchall()
-        return [
+        result = [
             {
                 "node_id": row["id"],
                 "node_type": row["node_type"],
@@ -846,6 +941,10 @@ class NodeRepository:
             }
             for row in rows
         ]
+        self._memory_brief_cache[cache_key] = result
+        if len(self._memory_brief_cache) > 64:
+            self._memory_brief_cache.pop(next(iter(self._memory_brief_cache)))
+        return result
 
     def all_for_project(self, project_id: str, *, limit: int = 100_000) -> list[KnowledgeNode]:
         rows = self._database.connect().execute(
@@ -863,6 +962,11 @@ class NodeRepository:
     ) -> list[dict[str, Any]]:
         if not paths:
             return []
+        self._refresh_caches()
+        cache_key = (project_id, tuple(paths), limit)
+        cached = self._briefs_path_cache.get(cache_key)
+        if cached is not None:
+            return [dict(row) for row in cached]
         placeholders = ",".join("?" for _ in paths)
         rows = self._database.connect().execute(
             f"""
@@ -876,7 +980,7 @@ class NodeRepository:
             """,
             (project_id, *paths, limit),
         ).fetchall()
-        return [
+        result = [
             {
                 "node_id": row["id"],
                 "node_type": row["node_type"],
@@ -887,6 +991,10 @@ class NodeRepository:
             }
             for row in rows
         ]
+        self._briefs_path_cache[cache_key] = result
+        if len(self._briefs_path_cache) > 64:
+            self._briefs_path_cache.pop(next(iter(self._briefs_path_cache)))
+        return result
 
     def briefs_by_ids(self, node_ids: list[str]) -> dict[str, dict[str, Any]]:
         if not node_ids:
@@ -1038,6 +1146,11 @@ class RelationRepository:
         self._database = database
         self._path_count_cache: dict[
             str, tuple[tuple[int, int, tuple[str, ...], int], list[dict[str, Any]]]
+        ] = {}
+        self._neighbor_cache_token: tuple[int, int] | None = None
+        self._neighbor_cache: dict[
+            tuple[tuple[str, ...], str, tuple[str, ...] | None, int, int],
+            list[dict[str, Any]],
         ] = {}
 
     def get(self, relation_id: str) -> Relation | None:
@@ -1228,6 +1341,13 @@ class RelationRepository:
         )
         return [_relation_from_row(row) for row in rows]
 
+    def _refresh_neighbor_cache(self) -> None:
+        token = (self._database.revision, self._database.data_version())
+        if token == self._neighbor_cache_token:
+            return
+        self._neighbor_cache_token = token
+        self._neighbor_cache.clear()
+
     def neighbor_summaries(
         self,
         node_ids: list[str],
@@ -1237,6 +1357,17 @@ class RelationRepository:
         limit_per_node: int = 8,
         total_limit: int = 500,
     ) -> list[dict[str, Any]]:
+        self._refresh_neighbor_cache()
+        cache_key = (
+            tuple(node_ids),
+            direction,
+            tuple(relation_types) if relation_types is not None else None,
+            limit_per_node,
+            total_limit,
+        )
+        cached = self._neighbor_cache.get(cache_key)
+        if cached is not None:
+            return [dict(row) for row in cached]
         rows = self._neighbor_rows(
             node_ids,
             direction=direction,
@@ -1248,7 +1379,7 @@ class RelationRepository:
                 "relations.relation_type, relations.confidence, relations.weight"
             ),
         )
-        return [
+        result = [
             {
                 "id": row["id"],
                 "from_node_id": row["from_node_id"],
@@ -1259,6 +1390,10 @@ class RelationRepository:
             }
             for row in rows
         ]
+        self._neighbor_cache[cache_key] = result
+        if len(self._neighbor_cache) > 64:
+            self._neighbor_cache.pop(next(iter(self._neighbor_cache)))
+        return result
 
     def delete_outgoing_for_nodes(
         self,
@@ -1303,7 +1438,10 @@ class RelationRepository:
             exclusion_parameters.extend(exclude_relation_types)
         rows = self._database.connect().execute(
             f"""
-            WITH edges AS (
+            SELECT source.path AS path,
+                   COUNT(DISTINCT target.path) AS neighbor_paths,
+                   SUM(edges.confidence * edges.weight) AS strength
+            FROM (
               SELECT from_node_id AS source_id, to_node_id AS target_id,
                      confidence, weight
               FROM relations
@@ -1313,12 +1451,8 @@ class RelationRepository:
                      confidence, weight
               FROM relations
               WHERE project_id=? AND status='active'{exclusion}
-            )
-            SELECT source.path AS path,
-                   COUNT(DISTINCT target.path) AS neighbor_paths,
-                   SUM(edges.confidence * edges.weight) AS strength
-            FROM nodes source
-            JOIN edges ON edges.source_id = source.id
+            ) AS edges
+            JOIN nodes source ON source.id = edges.source_id
             JOIN nodes target ON target.id = edges.target_id
             WHERE source.project_id=? AND source.status='active'
               AND source.path IS NOT NULL AND source.path != ''
