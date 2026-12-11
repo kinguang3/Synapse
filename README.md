@@ -9,6 +9,7 @@
   <a href="#requirements">Requirements</a> ·
   <a href="#one-command-install">Install</a> ·
   <a href="#first-run">First run</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#use-without-the-sidebar">Manual</a> ·
   <a href="#documentation">Docs</a>
 </p>
@@ -24,6 +25,39 @@
 <p align="center"><sub><b>English</b> · <a href="https://github.com/kinguang3/Synapse/blob/main/README.zh-CN.md">简体中文</a></sub></p>
 
 **Local-first, open source, and yours to run.** One SQLite workspace shared by MCP, CLI, GUI and the editor sidebar. No cloud account required.
+
+## Screenshots
+
+### Architecture
+
+CLI, MCP, GUI and the editor sidebar all share one Core and one SQLite workspace:
+
+```mermaid
+flowchart TB
+    CLI["CLI<br/>integrations/cli"]
+    MCP["MCP Server<br/>integrations/mcp"]
+    GUI["GUI<br/>integrations/gui"]
+    Sidebar["Editor sidebar<br/>hosts/shared/sidebar"]
+    Tools["Tools<br/>ingestion · retrieval · context · knowledge"]
+    Domain["Domain<br/>models & pure scoring logic"]
+    Ports["Ports<br/>ParserPort"]
+    Adapters["Adapters / Services"]
+    Storage["Storage<br/>SQLite + FTS5"]
+    CLI --> Tools
+    MCP --> Tools
+    GUI --> Tools
+    Sidebar --> GUI
+    Tools --> Domain
+    Domain --> Ports
+    Ports --> Adapters
+    Adapters --> Storage
+```
+
+See [Architecture](https://github.com/kinguang3/Synapse/blob/main/docs/architecture/overview.md) for the full layering, indexing and retrieval flows.
+
+### Product screenshots
+
+> Not in this PR yet. The GUI knowledge-graph page, the VS Code sidebar and a `synapse search` terminal session must be captured from a real run — no placeholder or generated images are used here. They will be added in a follow-up commit once captured.
 
 ## Requirements
 
