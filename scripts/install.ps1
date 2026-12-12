@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [string]$Version = '0.1.1',
+    [string]$Version = '0.1.2',
 
     [ValidateSet('auto', 'code', 'code-insiders')]
     [string]$Editor = 'auto',
