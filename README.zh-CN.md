@@ -9,6 +9,7 @@
   <a href="#环境要求">环境要求</a> ·
   <a href="#一键安装">安装</a> ·
   <a href="#首次运行">首次运行</a> ·
+  <a href="#截图">截图</a> ·
   <a href="#不使用侧边栏">手动安装</a> ·
   <a href="#文档">文档</a>
 </p>
@@ -24,6 +25,39 @@
 <p align="center"><sub><a href="https://github.com/kinguang3/Synapse/blob/main/README.md">English</a> · <b>简体中文</b></sub></p>
 
 **本地优先、开源、完全属于你。** 一个 SQLite 工作区，同时服务 MCP、CLI、GUI 与编辑器侧边栏，无需云账号。
+
+## 截图
+
+### 架构
+
+CLI、MCP、GUI 与编辑器侧边栏共用同一套 Core 与同一个 SQLite 工作区：
+
+```mermaid
+flowchart TB
+    CLI["CLI<br/>integrations/cli"]
+    MCP["MCP Server<br/>integrations/mcp"]
+    GUI["GUI<br/>integrations/gui"]
+    Sidebar["Editor sidebar<br/>hosts/shared/sidebar"]
+    Tools["Tools<br/>ingestion · retrieval · context · knowledge"]
+    Domain["Domain<br/>models & pure scoring logic"]
+    Ports["Ports<br/>ParserPort"]
+    Adapters["Adapters / Services"]
+    Storage["Storage<br/>SQLite + FTS5"]
+    CLI --> Tools
+    MCP --> Tools
+    GUI --> Tools
+    Sidebar --> GUI
+    Tools --> Domain
+    Domain --> Ports
+    Ports --> Adapters
+    Adapters --> Storage
+```
+
+完整的分层、索引与检索流程见[架构](https://github.com/kinguang3/Synapse/blob/main/docs/architecture/overview.md)。
+
+### 产品截图
+
+> 本 PR 暂未包含。GUI 知识图谱页、VS Code 侧边栏与一次 `synapse search` 的终端输出必须从真实运行中截取——此处不使用占位图或生成的图片。截取完成后以后续提交补上。
 
 ## 环境要求
 
