@@ -2,7 +2,7 @@
   "name": "synapse-companion",
   "displayName": "Synapse Companion",
   "description": "Local Synapse project memory, search and context in a shared editor sidebar.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "synapse-local",
   "license": "Apache-2.0",
   "repository": {
