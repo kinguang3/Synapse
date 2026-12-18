@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from synapse.domain.enums import MemoryType, NodeType, SourceType
-from synapse.errors import InvalidArgument, NodeNotFound
+from synapse.errors import EmbeddingUnavailable, InvalidArgument, NodeNotFound
 from synapse.knowledge.service import KnowledgeService
+from synapse.retrieval.embeddings import EmbeddingService
 from synapse.retrieval.service import RetrievalService
 from synapse.storage.sqlite.repositories import NodeRepository, ProjectRepository
 
@@ -19,11 +21,13 @@ class MemoryTools:
         nodes: NodeRepository,
         knowledge: KnowledgeService,
         retrieval: RetrievalService,
+        embeddings: EmbeddingService | None = None,
     ) -> None:
         self._projects = projects
         self._nodes = nodes
         self._knowledge = knowledge
         self._retrieval = retrieval
+        self._embeddings = embeddings
 
     def remember(
         self,
@@ -55,6 +59,13 @@ class MemoryTools:
             memory_type=memory,
             confidence=confidence,
         )
+        if (
+            self._embeddings is not None
+            and self._embeddings.enabled
+            and self._embeddings.index_on_ingest
+        ):
+            with contextlib.suppress(EmbeddingUnavailable):
+                self._embeddings.index_nodes(project.id, [node])
         return {
             "source_id": source.id,
             "node": self._node_payload(node),

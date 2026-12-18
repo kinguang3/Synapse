@@ -5,13 +5,17 @@ from dataclasses import dataclass
 from synapse.config import Settings
 from synapse.context.builder import ContextBuilder
 from synapse.ingestion.pipeline import IngestionService
+from synapse.integrations.embeddings import OpenAICompatibleEmbeddingProvider
 from synapse.knowledge.service import KnowledgeService
 from synapse.normalizer.normalizer import Normalizer
 from synapse.normalizer.resolver import ReferenceResolver
 from synapse.parsers.registry import ParserRegistry
+from synapse.ports.embeddings import EmbeddingPort
+from synapse.retrieval.embeddings import EmbeddingService
 from synapse.retrieval.service import RetrievalService
 from synapse.storage.sqlite.database import Database
 from synapse.storage.sqlite.repositories import (
+    EmbeddingRepository,
     IndexRunRepository,
     NodeRepository,
     ProjectRepository,
@@ -37,6 +41,7 @@ class Application:
     tasks: TaskRepository
     runs: IndexRunRepository
     knowledge: KnowledgeService
+    embeddings: EmbeddingService
     retrieval: RetrievalService
     context: ContextBuilder
     ingestion: IngestionService
@@ -54,7 +59,11 @@ class Application:
         self.close()
 
 
-def build_application(settings: Settings | None = None) -> Application:
+def build_application(
+    settings: Settings | None = None,
+    *,
+    embedding_provider: EmbeddingPort | None = None,
+) -> Application:
     settings = settings or Settings()
     database = Database(
         settings.resolved_db_path(),
@@ -70,6 +79,16 @@ def build_application(settings: Settings | None = None) -> Application:
     refs = RefRepository(database)
     tasks = TaskRepository(database)
     runs = IndexRunRepository(database)
+    embedding_repository = EmbeddingRepository(database)
+    provider = embedding_provider
+    if provider is None and settings.embedding.enabled:
+        provider = OpenAICompatibleEmbeddingProvider(settings.embedding)
+    embeddings = EmbeddingService(
+        settings=settings,
+        nodes=nodes,
+        repository=embedding_repository,
+        provider=provider,
+    )
 
     parser_registry = ParserRegistry()
     normalizer = Normalizer()
@@ -92,6 +111,7 @@ def build_application(settings: Settings | None = None) -> Application:
         tasks=tasks,
         runs=runs,
         knowledge=knowledge,
+        embeddings=embeddings,
         resolver=resolver,
         registry=parser_registry,
     )
@@ -100,6 +120,7 @@ def build_application(settings: Settings | None = None) -> Application:
         projects=projects,
         nodes=nodes,
         relations=relations,
+        embeddings=embeddings,
     )
     context = ContextBuilder(
         projects=projects,
@@ -123,6 +144,7 @@ def build_application(settings: Settings | None = None) -> Application:
         nodes=nodes,
         knowledge=knowledge,
         retrieval=retrieval,
+        embeddings=embeddings,
     )
     return Application(
         settings=settings,
@@ -135,6 +157,7 @@ def build_application(settings: Settings | None = None) -> Application:
         tasks=tasks,
         runs=runs,
         knowledge=knowledge,
+        embeddings=embeddings,
         retrieval=retrieval,
         context=context,
         ingestion=ingestion,

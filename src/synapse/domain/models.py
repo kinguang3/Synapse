@@ -162,6 +162,9 @@ class IndexStats:
     unresolved: int = 0
     resolved: int = 0
     failed: int = 0
+    embeddings_upserted: int = 0
+    embeddings_skipped: int = 0
+    embedding_errors: list[str] = field(default_factory=list)
     recovered_runs: int = 0
     recovered_tasks: int = 0
     duration_ms: int = 0
@@ -180,6 +183,9 @@ class IndexStats:
             "unresolved": self.unresolved,
             "resolved": self.resolved,
             "failed": self.failed,
+            "embeddings_upserted": self.embeddings_upserted,
+            "embeddings_skipped": self.embeddings_skipped,
+            "embedding_errors": self.embedding_errors,
             "recovered_runs": self.recovered_runs,
             "recovered_tasks": self.recovered_tasks,
             "duration_ms": self.duration_ms,

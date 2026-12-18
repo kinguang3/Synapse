@@ -15,7 +15,7 @@ from synapse.core.hashing import sha256_bytes
 from synapse.core.ids import new_id
 from synapse.domain.enums import SourceStatus, SourceType
 from synapse.domain.models import IndexStats, Project, RecoveryReport, Source
-from synapse.errors import IndexLocked, InvalidArgument
+from synapse.errors import EmbeddingUnavailable, IndexLocked, InvalidArgument
 from synapse.ingestion.changeset import ChangeDetector
 from synapse.ingestion.locking import index_lock, index_lock_path
 from synapse.ingestion.scanner import FileInfo, Scanner
@@ -23,6 +23,7 @@ from synapse.knowledge.service import KnowledgeService
 from synapse.normalizer.resolver import ReferenceResolver
 from synapse.parsers.base import RawFile
 from synapse.parsers.registry import ParserRegistry
+from synapse.retrieval.embeddings import EmbeddingService
 from synapse.storage.sqlite.repositories import (
     IndexRunRepository,
     NodeRepository,
@@ -63,12 +64,14 @@ class IngestionService:
         knowledge: KnowledgeService,
         resolver: ReferenceResolver,
         registry: ParserRegistry,
+        embeddings: EmbeddingService | None = None,
     ) -> None:
         self._settings = settings
         self._projects = projects
         self._sources = sources
         self._nodes = nodes
         self._relations = relations
+        self._embeddings = embeddings
         self._refs = refs
         self._tasks = tasks
         self._runs = runs
@@ -178,6 +181,19 @@ class IngestionService:
             resolved, _ = self._resolver.resolve_project(project.id)
             stats.resolved = resolved
             stats.unresolved = self._refs.count_unresolved(project.id)
+            if (
+                self._embeddings is not None
+                and self._embeddings.enabled
+                and self._settings.embedding.index_on_ingest
+            ):
+                try:
+                    embedding_stats = self._embeddings.index_project(project.id)
+                except EmbeddingUnavailable as exc:
+                    stats.embedding_errors.append(exc.message)
+                else:
+                    stats.embeddings_upserted = embedding_stats.embedded
+                    stats.embeddings_skipped = embedding_stats.skipped
+                    stats.embedding_errors.extend(embedding_stats.errors)
             stats.duration_ms = int((time.monotonic() - started) * 1000)
             finished_at = utc_now_iso()
             self._projects.touch_indexed(project.id, finished_at)
