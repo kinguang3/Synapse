@@ -62,6 +62,19 @@ weight_graph = 0.20
 weight_recency = 0.08
 weight_importance = 0.07
 weight_confidence = 0.05
+weight_semantic = 0.20
+semantic_min_similarity = 0.0
+
+[embedding]
+enabled = false
+base_url = "https://api.openai.com/v1"
+model = "text-embedding-3-small"
+api_key_env = "OPENAI_API_KEY"
+batch_size = 32
+timeout_seconds = 30.0
+max_retries = 1
+max_chars = 4000
+index_on_ingest = true
 
 [logging]
 level = "INFO"
@@ -99,7 +112,43 @@ format = "json"
 | `graph_depth` | `1` | 图扩展深度 |
 | `max_graph_nodes` | `200` | 图扩展节点上限 |
 | `max_neighbors_per_node` | `8` | 每节点邻居上限 |
-| `weight_*` | 见示例 | 检索评分权重 |
+| `weight_*` | 见示例 | 检索评分权重；启用语义候选时按总权重归一化 |
+| `weight_semantic` | `0.20` | 语义相似度权重；仅 `semantic`/`hybrid` 且存在语义候选时生效 |
+| `semantic_min_similarity` | `0.0` | 语义候选的最小余弦相似度，`0` 表示只保留正相似度 |
+
+## embedding
+
+`embedding` 接任意 OpenAI 兼容的 `/embeddings` 服务；不引入额外 Python 依赖。默认关闭，开启后索引与 `remember` 会增量生成向量，`node_embeddings` 表保存向量 BLOB。
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `enabled` | `false` | 是否启用向量检索与自动向量索引 |
+| `base_url` | `https://api.openai.com/v1` | 服务根地址；也接受完整的 `/embeddings` URL |
+| `model` | `text-embedding-3-small` | embedding 模型名 |
+| `api_key_env` | `OPENAI_API_KEY` | 保存 API Key 的环境变量名；未设置时请求不携带 `Authorization`，便于本地服务 |
+| `dimensions` | 未设置 | 可选输出维度，设置后随请求发送 |
+| `batch_size` | `32` | 每次请求的最大文本数，1-256 |
+| `timeout_seconds` | `30.0` | 单次 HTTP 请求超时 |
+| `max_retries` | `1` | 429/5xx/网络错误的重试次数，0-5 |
+| `max_chars` | `4000` | 单节点送入 embedding 的文本上限 |
+| `index_on_ingest` | `true` | 索引文件或写入记忆后自动增量更新向量 |
+
+示例（本地 Ollama 或其他 OpenAI 兼容服务）：
+
+```toml
+[embedding]
+enabled = true
+base_url = "http://127.0.0.1:11434/v1"
+model = "nomic-embed-text"
+api_key_env = "OLLAMA_API_KEY"
+```
+
+启用后先运行一次全量或增量构建：
+
+```powershell
+synapse embeddings build --json
+synapse embeddings build --force --json
+```
 
 ## logging
 

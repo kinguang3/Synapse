@@ -82,7 +82,7 @@ synapse search "ContextBuilder" --type class --json
 
 - `--project`：项目 ID、slug 或根路径。
 - `--limit`：1 到 50。
-- `--mode keyword|hybrid`：`hybrid` 会结合词法与图关系。
+- `--mode keyword|hybrid|semantic`：`hybrid` 结合词法、语义与图关系；`semantic` 使用向量检索，向量不可用时回退关键词检索。
 - `--type`：节点类型。
 - `--path-prefix`：路径前缀。
 - `--graph-depth`、`--relation`：图扩展控制。
@@ -142,7 +142,7 @@ synapse index . --workers 8     # 调整解析并发
 }
 ```
 
-从源码安装时也可以使用 `synapse-mcp` 或 `python -m synapse.integrations.mcp`。先调用 `synapse_projects_list` 获取项目 ID 或 slug，再调用其他项目级工具。`synapse_remember` 会写入本地记忆；`synapse_search` 只接受 `keyword` / `hybrid`。详见 [MCP 文档](../reference/mcp.md)。
+从源码安装时也可以使用 `synapse-mcp` 或 `python -m synapse.integrations.mcp`。先调用 `synapse_projects_list` 获取项目 ID 或 slug，再调用其他项目级工具。`synapse_remember` 会写入本地记忆；`synapse_search` 接受 `keyword` / `hybrid` / `semantic`。详见 [MCP 文档](../reference/mcp.md)。
 
 ## 10. 安装编辑器侧边栏
 

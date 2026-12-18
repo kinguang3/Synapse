@@ -77,7 +77,7 @@ Use `--full` only when parser behavior or indexing configuration changed, becaus
 
 - Pass an explicit project reference for every project-scoped operation when multiple projects are registered.
 - Prefer `--json` for CLI calls and parse the structured fields instead of scraping human-readable tables.
-- Treat `mode: hybrid` as full-text search plus graph ranking. Semantic embedding retrieval is not available.
+- `mode: hybrid` combines full-text search, semantic vectors when configured, and graph ranking; `mode: semantic` uses vectors only and falls back to full-text search when embeddings are unavailable. Check `meta.degraded` for `semantic_unavailable`.
 - Do not store secrets, credentials, large source dumps, or transient task state in memory.
 - Only write memory when the user asks, or when a durable project decision or convention is clearly worth keeping.
 - Indexing is local and can take time. Prefer incremental indexing; avoid concurrent index runs against the same project.

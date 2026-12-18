@@ -59,6 +59,20 @@ Synapse 使用单个 SQLite 数据库保存多个项目。所有项目数据通�
 
 FTS5 外部内容表，索引 `title`、`search_text`、`tags`。由触发器与 `nodes` 同步。
 
+### `node_embeddings`
+
+节点向量索引，每个节点每个模型一条记录，随 `nodes` 删除级联清理。
+
+| 字段 | 说明 |
+| --- | --- |
+| `node_id` | 节点 ID，主键 |
+| `project_id` | 所属项目 |
+| `model` | embedding 模型名 |
+| `dimensions` | 向量维度 |
+| `content_hash` | 送入 embedding 的文本 SHA-256，用于增量跳过 |
+| `vector` | float32 little-endian BLOB |
+| `updated_at` | 最近向量更新时间 |
+
 ### `relations`
 
 图边，唯一约束为 `(from_node_id, to_node_id, relation_type)`。关系包含置信度、权重、来源和证据 JSON。

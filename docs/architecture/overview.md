@@ -77,9 +77,10 @@ index_project(project)
 ```text
 search(query)
   -> RetrievalService
-      -> FTS5 lexical candidates
-      -> optional graph expansion
-      -> scoring: lexical + graph + recency + importance + confidence
+      -> FTS5 lexical candidates (keyword / hybrid)
+      -> optional semantic candidates from node_embeddings (semantic / hybrid)
+      -> optional graph expansion (keyword / hybrid)
+      -> scoring: lexical + semantic + graph + recency + importance + confidence
   -> SearchTools formats result
 ```
 
@@ -146,7 +147,7 @@ MCP Client
 - 日志：Python logging / Rich 输出到 stderr；stdout 只写 MCP JSON-RPC。
 - 错误：`SynapseError` 转为 `ToolError`，内容为稳定 JSON `code/message/details`；未知异常写 stderr，不向客户端返回 traceback。
 - 安全：项目级工具必须显式传项目；节点工具校验 `node.project_id`；`synapse_memory_get` 额外限制为 `memory`/`note` 节点；`path_prefix` 拒绝绝对路径和 `..`；不暴露全局项目搜索。
-- 能力边界：仅暴露 `keyword` / `hybrid`，不暴露不可用的 `semantic`。
+- 能力边界：暴露 `keyword` / `hybrid` / `semantic`；语义模式在 embedding 未启用、索引为空或服务失败时降级回退关键词检索。
 
 ## 并发模型
 
@@ -204,6 +205,6 @@ Phase 2 按以下顺序推进，且必须复用当前 Core：
 1. MCP Server：已完成 Phase 2.1。
 2. 本地 GUI API 与知识工作台：已完成 Phase 3.1（只读 + 索引触发）。
 3. 文件监听。
-4. Embedding/向量检索。
+4. Embedding/向量检索：已完成 OpenAI 兼容后端 + SQLite 向量表 + CLI/MCP/GUI 入口。
 
 GUI 继续复用当前 Core 与 SQLite Schema；记忆编辑、删除和版本管理需要在后续阶段以加法能力实现。

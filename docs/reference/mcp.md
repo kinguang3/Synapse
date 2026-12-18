@@ -91,7 +91,7 @@ VS Code 兼容编辑器或其他 stdio Client 使用同一份配置：
 ### 范围与默认值
 
 - `synapse_search.limit`：1-50，默认 10。
-- `synapse_search.mode`：`keyword` 或 `hybrid`，默认 `hybrid`；不提供 `semantic`。
+- `synapse_search.mode`：`keyword`、`hybrid` 或 `semantic`，默认 `hybrid`；语义模式在 embedding 不可用时回退词法检索并返回 `degraded=["semantic_unavailable"]`。
 - `synapse_search.graph_depth`：0-3。
 - `synapse_related.limit`：1-100，默认 20。
 - `synapse_explore_graph.depth`：0-3，默认 2。
@@ -101,7 +101,7 @@ VS Code 兼容编辑器或其他 stdio Client 使用同一份配置：
 - `synapse_remember.content`：最多 200,000 字符。
 - `synapse_remember.title`：最多 120 字符。
 - `synapse_remember.confidence`：0-1。
-- `synapse_recall.mode`：`keyword` 或 `hybrid`，默认 `hybrid`。
+- `synapse_recall.mode`：`keyword`、`hybrid` 或 `semantic`，默认 `hybrid`。
 
 ## 安全与错误
 
@@ -136,7 +136,7 @@ VS Code 兼容编辑器或其他 stdio Client 使用同一份配置：
 ## 当前限制
 
 - 仅支持 stdio，不支持 HTTP/SSE。
-- 不提供语义/向量检索。
+- 语义检索需要先配置 OpenAI 兼容 embedding 服务并用 `synapse embeddings build` 或自动索引构建向量；未启用时 semantic 模式按降级规则回退。
 - 不提供 MCP resources 或 prompts；当前只暴露 tools。
 - `synapse_recall` 仍只返回 `summary`、`snippet` 等检索字段；需要完整正文时必须再调用 `synapse_memory_get`。`summary` 在写入时截取前 300 字符，不应当作为长记忆正文使用。
 - `synapse_context` 的 `query` 选择仍基于词法/图关系；纯中文且不含代码标识符的问题可能退回项目概览。较小 `max_tokens` 下 `decisions`、`recent_changes` 仍可能被裁剪。

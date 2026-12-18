@@ -57,14 +57,27 @@ synapse search <query> [options]
 | --- | --- |
 | `--project`, `-p` | 项目 ID、slug 或根路径 |
 | `--limit`, `-l` | 1-50，默认 10 |
-| `--mode` | `keyword` 或 `hybrid`，默认 `hybrid` |
+| `--mode` | `keyword`、`hybrid` 或 `semantic`，默认 `hybrid` |
 | `--type` | 节点类型，可重复 |
 | `--path-prefix` | 项目内相对路径前缀 |
 | `--graph-depth` | 0-3 |
 | `--relation` | 关系类型，可重复 |
 | `--json` | 输出 JSON |
 
-`semantic` 不是真正的向量检索，也不由 CLI 暴露；传入其他模式会返回 `INVALID_ARGUMENT`。
+`semantic` 只使用向量相似度；embedding 未启用、未构建或服务不可用时回退词法检索并返回 `degraded=["semantic_unavailable"]`。传入其他模式会返回 `INVALID_ARGUMENT`。
+
+## embeddings
+
+```powershell
+synapse embeddings build [reference] [--force] [--json]
+synapse embeddings status [reference] [--json]
+```
+
+- `build`：为项目缺失或内容变化的节点增量生成向量；`--force` 重新生成项目内全部节点向量。
+- `status`：显示启用状态、模型、已索引节点数。
+- 未启用 `embedding.enabled` 或未配置 `base_url` 时，`build` 返回 `EMBEDDING_UNAVAILABLE`；`status` 仍可查看并显示 `enabled=false`。
+- 默认 `embedding.index_on_ingest=true` 时，`projects register --index` 与后续索引会自动构建向量；`build` 用于补建、全量重建或批量修复。
+- 需要 API Key 时通过 `embedding.api_key_env` 指定的环境变量读取，不写入配置文件。
 
 ## related
 
@@ -96,7 +109,7 @@ synapse remember <project> <content> [--title TITLE] [--type TYPE] [--tag TAG] [
 ## recall
 
 ```powershell
-synapse recall <query> [--project REF] [--limit N] [--mode keyword|hybrid] [--json]
+synapse recall <query> [--project REF] [--limit N] [--mode keyword|hybrid|semantic] [--json]
 ```
 
 只返回显式记忆节点，包含 `summary` 与 `snippet`。

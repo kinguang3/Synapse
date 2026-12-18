@@ -29,7 +29,7 @@ synapse index [reference] [--full] [--workers N] [--json]
 ## Search and graph
 
 ```text
-synapse search <query> [--project REF] [--limit N] [--mode keyword|hybrid]
+synapse search <query> [--project REF] [--limit N] [--mode keyword|hybrid|semantic]
   [--type TYPE] [--path-prefix PREFIX] [--graph-depth N] [--relation TYPE] [--json]
 
 synapse related <node_id> [--limit N] [--relation TYPE]
@@ -39,9 +39,10 @@ synapse explore <node_id> [--depth N] [--direction outgoing|incoming|both]
   [--relation TYPE] [--limit N] [--json]
 ```
 
-- `--mode hybrid` is the default and combines full-text search with graph ranking.
+- `--mode hybrid` is the default and combines full-text search, semantic vectors when configured, and graph ranking.
 - `--mode keyword` uses full-text search only.
-- Semantic embedding retrieval is not available.
+- `--mode semantic` uses vector similarity only and falls back to full-text search when embeddings are unavailable.
+- When semantic retrieval degrades, `meta.degraded` contains `semantic_unavailable`.
 - Search results contain node ids. Use those ids with `related` and `explore`.
 
 Example:
@@ -74,7 +75,7 @@ synapse remember <project> <content|-> [--title TITLE]
   [--type fact|experience|decision|preference|summary]
   [--tag TAG] [--confidence N] [--json]
 
-synapse recall <query> [--project REF] [--limit N] [--mode keyword|hybrid] [--json]
+synapse recall <query> [--project REF] [--limit N] [--mode keyword|hybrid|semantic] [--json]
 synapse memory-get <node_id> [--project REF] [--json]
 ```
 
@@ -92,6 +93,15 @@ synapse remember my-repo "Use numbered SQL migrations under storage/sqlite/schem
   --type decision --title "Migration policy" --tag sqlite --json
 synapse memory-get <memory_node_id> --project my-repo --json
 ```
+
+## Embeddings
+
+```text
+synapse embeddings build [reference] [--force] [--json]
+synapse embeddings status [reference] [--json]
+```
+
+Build vectors after enabling `[embedding]` with an OpenAI-compatible endpoint. Incremental indexing and `remember` also build vectors automatically when `embedding.index_on_ingest=true`.
 
 ## Diagnostics
 

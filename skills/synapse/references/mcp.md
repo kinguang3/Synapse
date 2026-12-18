@@ -58,7 +58,7 @@ Adjust the top-level key and wrapper fields to match your client's local MCP for
 
 ## Parameter notes
 
-- `mode`: `keyword` or `hybrid`. `hybrid` combines full-text search with graph ranking.
+- `mode`: `keyword`, `hybrid`, or `semantic`. `hybrid` combines full-text search, semantic vectors when configured, and graph ranking; `semantic` falls back to full-text search when embeddings are unavailable and sets `meta.degraded` to include `semantic_unavailable`.
 - `node_types`: for example `function`, `class`, `document`, or another type present in the index.
 - `include`: `code`, `docs`, `memory`, or `other`.
 - `direction`: `outgoing`, `incoming`, or `both`.

@@ -2,9 +2,10 @@
 
 ## 检索
 
-- `hybrid` 是词法检索 + 图扩展 + 评分，不是向量混合检索。
-- `semantic` 不是真正的向量语义检索；MCP、CLI 与 GUI 都不再暴露它，检索服务仅保留内部降级分支。
-- 没有 Embedding、向量数据库或远程模型调用。
+- `keyword` 是 FTS5 词法检索 + 可选图扩展；`hybrid` 在此基础上叠加向量召回；`semantic` 仅使用向量召回，不做图扩展。
+- 向量检索依赖 OpenAI 兼容 embedding 服务，默认关闭；使用外部服务时会把节点文本与查询发送给该服务。
+- 向量保存在 SQLite `node_embeddings` 表，查询时在 Python 中计算余弦相似度，不依赖向量数据库；大项目全量语义检索会线性扫描该项目的向量。
+- embedding 服务不可用或项目尚未构建向量时，`semantic` 会降级为词法检索并返回 `degraded=["semantic_unavailable"]`；`hybrid` 仍返回词法 + 图结果并附带该降级标记。
 - 中文使用 unigram/bigram FTS，不等同于语言级分词。
 
 ## 解析
@@ -55,7 +56,7 @@
 - 仅提供本地 stdio 传输，不监听 HTTP 端口，也没有内置鉴权；能启动该进程的本地用户即可调用其工具。
 - 所有项目级工具必须传已注册项目；不支持跨项目或全局搜索。
 - 节点工具会校验节点属于指定项目；`path_prefix` 只接受项目内相对路径。
-- 只暴露 `keyword` / `hybrid`，不暴露不可用的 `semantic`。
+- 暴露 `keyword` / `hybrid` / `semantic`；`semantic` 依赖已配置且已构建向量的 embedding 后端，失败时按检索服务的降级规则返回结果。
 - `synapse_remember` 会写入本地 SQLite；调用方需要自行决定何时写入记忆。
 - `synapse_recall` 只返回 `summary`、`snippet` 等检索字段；完整正文和 tags 需要通过 `synapse_memory_get` 按 `node_id` 读取。`summary` 在写入时截取前 300 字符。
 - `synapse_memory_get` 只读取 `memory`/`note` 节点，并强制校验节点属于指定项目。
