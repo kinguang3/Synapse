@@ -105,7 +105,7 @@ def test_mcp_protocol_initialize_list_tools_and_error_mapping(tmp_path: Path) ->
             assert schema["type"] == "object"
             assert set(schema["required"]) == {"project", "query"}
             mode_schema = schema["properties"]["mode"]
-            assert mode_schema["enum"] == ["keyword", "hybrid"]
+            assert mode_schema["enum"] == ["keyword", "hybrid", "semantic"]
 
             remember_tool = next(
                 tool for tool in listed.tools if tool.name == "synapse_remember"
@@ -140,11 +140,11 @@ def test_mcp_protocol_initialize_list_tools_and_error_mapping(tmp_path: Path) ->
 
             invalid_mode = await session.call_tool(
                 "synapse_search",
-                {"project": "missing", "query": "anything", "mode": "semantic"},
+                {"project": "missing", "query": "anything", "mode": "unknown"},
             )
             assert invalid_mode.is_error
             assert invalid_mode.content
-            assert "semantic" in invalid_mode.content[0].text
+            assert "unknown" in invalid_mode.content[0].text
 
     with error_log_path.open("w+", encoding="utf-8", errors="replace") as errlog:
         _run(lambda: scenario(errlog))

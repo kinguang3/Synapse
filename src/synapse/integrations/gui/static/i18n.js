@@ -147,6 +147,7 @@
     'interrupted': '已中断',
     'keyword': '关键词',
     'hybrid': '混合',
+    'semantic': '语义',
 
     // connection / chrome sentences
     'CONNECTING…': '连接中…',
@@ -193,8 +194,8 @@
       '长期项目记忆，可按类型与关键词筛选。',
 
     // page subtitles and memory controls
-    'Lexical + graph ranking over one project. Semantic retrieval is not available in this phase.':
-      '单项目上的词法 + 图排序检索；本阶段不提供语义检索。',
+    'Lexical, semantic and graph ranking over one project. Semantic modes fall back to keyword results when embeddings are unavailable.':
+      '单项目上的词法、语义与图排序检索；向量服务不可用时语义模式会回退到关键词结果。',
     'Explicit, cross-session project knowledge. Read-only in this phase.':
       '跨会话的显式项目知识；当前阶段只读。',
     'SQL FTS · keyword · not hybrid recall': 'SQL FTS · 关键词 · 非混合召回',

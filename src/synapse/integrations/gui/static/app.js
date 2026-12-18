@@ -1526,7 +1526,7 @@ async function renderSearch() {
     <div class="page-head">
       <div>
         <h1 class="page-title">Search</h1>
-        <p class="page-sub">Lexical + graph ranking over one project. Semantic retrieval is not available in this phase.</p>
+        <p class="page-sub">Lexical, semantic and graph ranking over one project. Semantic modes fall back to keyword results when embeddings are unavailable.</p>
       </div>
     </div>
     <div class="panel" style="margin-bottom:14px">
@@ -1534,7 +1534,7 @@ async function renderSearch() {
         <form class="form-row" id="search-form">
           <label class="field" style="flex:2 1 320px"><span>QUERY</span><input class="input" id="search-q" placeholder="符号、关键词或自然语言描述" autocomplete="off" /></label>
           <label class="field narrow"><span>MODE</span>
-            <select class="select" id="search-mode"><option value="hybrid">hybrid</option><option value="keyword">keyword</option></select>
+            <select class="select" id="search-mode"><option value="hybrid">hybrid</option><option value="semantic">semantic</option><option value="keyword">keyword</option></select>
           </label>
           <label class="field narrow"><span>TYPE</span>
             <select class="select" id="search-type"><option value="">all</option>${NODE_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')}</select>

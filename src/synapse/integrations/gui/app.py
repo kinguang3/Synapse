@@ -199,7 +199,7 @@ def create_app(
         project_id: str,
         request: Request,
         q: str = Query(min_length=1, max_length=500),
-        mode: Literal["keyword", "hybrid"] = "hybrid",
+        mode: Literal["keyword", "hybrid", "semantic"] = "hybrid",
         node_types: str | None = None,
         path_prefix: str | None = None,
         limit: int = Query(default=20, ge=1, le=50),

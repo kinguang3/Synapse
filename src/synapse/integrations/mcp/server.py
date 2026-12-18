@@ -138,8 +138,13 @@ class SynapseTools:
             Field(ge=1, le=50, description="Maximum number of results."),
         ] = 10,
         mode: Annotated[
-            Literal["keyword", "hybrid"],
-            Field(description="keyword for FTS only; hybrid adds graph ranking."),
+            Literal["keyword", "hybrid", "semantic"],
+            Field(
+                description=(
+                    "keyword for FTS only; hybrid adds graph and semantic ranking; "
+                    "semantic uses vectors."
+                )
+            ),
         ] = "hybrid",
         node_types: Annotated[
             list[str] | None,
@@ -161,7 +166,7 @@ class SynapseTools:
         """Search indexed code and documentation in one project.
 
         Exact symbol lookup is included when the query looks like a symbol.
-        Semantic retrieval is intentionally not exposed in this phase.
+        Semantic retrieval is available when embeddings are configured.
         """
 
         def operation(app: Application) -> dict[str, Any]:
@@ -351,8 +356,13 @@ class SynapseTools:
             Field(ge=1, le=50, description="Maximum number of memories."),
         ] = 10,
         mode: Annotated[
-            Literal["keyword", "hybrid"],
-            Field(description="keyword for FTS only; hybrid adds graph ranking."),
+            Literal["keyword", "hybrid", "semantic"],
+            Field(
+                description=(
+                    "keyword for FTS only; hybrid adds graph and semantic ranking; "
+                    "semantic uses vectors."
+                )
+            ),
         ] = "hybrid",
     ) -> dict[str, Any]:
         """Search long-term memories previously stored for one project."""
@@ -458,7 +468,7 @@ def create_server(runtime: McpRuntime) -> MCPServer[Application]:
         description=(
             "Search indexed code and documentation in one project. "
             "Exact symbol lookup is included when the query looks like a symbol. "
-            "Semantic retrieval is not available in this phase."
+            "Semantic retrieval is available when embeddings are configured."
         ),
         annotations=_READ_ONLY,
         structured_output=False,
