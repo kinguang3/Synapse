@@ -71,6 +71,21 @@ class RetrievalSettings(BaseModel):
     weight_recency: float = 0.08
     weight_importance: float = 0.07
     weight_confidence: float = 0.05
+    weight_semantic: float = 0.20
+    semantic_min_similarity: float = Field(default=0.0, ge=-1.0, le=1.0)
+
+
+class EmbeddingSettings(BaseModel):
+    enabled: bool = False
+    base_url: str = "https://api.openai.com/v1"
+    model: str = "text-embedding-3-small"
+    api_key_env: str = "OPENAI_API_KEY"
+    dimensions: int | None = Field(default=None, ge=1, le=8192)
+    batch_size: int = Field(default=32, ge=1, le=256)
+    timeout_seconds: float = Field(default=30.0, gt=0.0, le=600.0)
+    max_retries: int = Field(default=1, ge=0, le=5)
+    max_chars: int = Field(default=4000, ge=200, le=32000)
+    index_on_ingest: bool = True
 
 
 class LoggingSettings(BaseModel):
@@ -90,6 +105,7 @@ class Settings(BaseSettings):
     storage: StorageSettings = Field(default_factory=StorageSettings)
     indexing: IndexingSettings = Field(default_factory=IndexingSettings)
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
+    embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
     @classmethod
@@ -149,6 +165,19 @@ weight_graph = 0.20
 weight_recency = 0.08
 weight_importance = 0.07
 weight_confidence = 0.05
+weight_semantic = 0.20
+semantic_min_similarity = 0.0
+
+[embedding]
+enabled = false
+base_url = "https://api.openai.com/v1"
+model = "text-embedding-3-small"
+api_key_env = "OPENAI_API_KEY"
+batch_size = 32
+timeout_seconds = 30.0
+max_retries = 1
+max_chars = 4000
+index_on_ingest = true
 
 [logging]
 level = "INFO"

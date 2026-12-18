@@ -41,3 +41,7 @@ class IndexLocked(SynapseError):
 
 class StorageError(SynapseError):
     code = "STORAGE_ERROR"
+
+
+class EmbeddingUnavailable(SynapseError):
+    code = "EMBEDDING_UNAVAILABLE"

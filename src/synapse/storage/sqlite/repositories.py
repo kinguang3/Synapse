@@ -12,6 +12,7 @@ from synapse.core.clock import utc_now_iso
 from synapse.core.ids import new_id
 from synapse.core.paths import normalized_root
 from synapse.core.text import build_fts_query
+from synapse.core.vectors import cosine_similarity, pack_vector, unpack_vector
 from synapse.domain.enums import (
     PROVENANCE_TRUST,
     MemoryType,
@@ -1140,6 +1141,123 @@ class NodeRepository:
                 "path_rows": int(meta["path_rows"]) if meta else 0,
             },
         }
+
+
+class EmbeddingRepository:
+    def __init__(self, database: Database) -> None:
+        self._database = database
+
+    def hashes_for_project(self, project_id: str, model: str) -> dict[str, str]:
+        rows = self._database.connect().execute(
+            """
+            SELECT node_id, content_hash
+            FROM node_embeddings
+            WHERE project_id = ? AND model = ?
+            """,
+            (project_id, model),
+        ).fetchall()
+        return {str(row["node_id"]): str(row["content_hash"]) for row in rows}
+
+    def count(self, project_id: str, model: str) -> int:
+        row = self._database.connect().execute(
+            """
+            SELECT COUNT(*) AS count
+            FROM node_embeddings
+            WHERE project_id = ? AND model = ?
+            """,
+            (project_id, model),
+        ).fetchone()
+        return int(row["count"]) if row else 0
+
+    def upsert_many(
+        self,
+        *,
+        project_id: str,
+        model: str,
+        items: list[tuple[str, str, list[float]]],
+        connection: sqlite3.Connection | None = None,
+    ) -> int:
+        if not items:
+            return 0
+        now = utc_now_iso()
+        values = [
+            (
+                node_id,
+                project_id,
+                model,
+                len(vector),
+                content_hash,
+                pack_vector(vector),
+                now,
+            )
+            for node_id, content_hash, vector in items
+        ]
+        with _write_scope(self._database, connection) as managed:
+            managed.executemany(
+                """
+                INSERT INTO node_embeddings(
+                  node_id, project_id, model, dimensions, content_hash, vector, updated_at
+                ) VALUES(?,?,?,?,?,?,?)
+                ON CONFLICT(node_id) DO UPDATE SET
+                  project_id=excluded.project_id,
+                  model=excluded.model,
+                  dimensions=excluded.dimensions,
+                  content_hash=excluded.content_hash,
+                  vector=excluded.vector,
+                  updated_at=excluded.updated_at
+                """,
+                values,
+            )
+        return len(items)
+
+    def search_similar(
+        self,
+        *,
+        project_id: str | None,
+        query_vector: list[float],
+        model: str,
+        limit: int,
+        node_types: list[str] | None,
+        path_prefix: str | None,
+        min_similarity: float = 0.0,
+    ) -> list[tuple[KnowledgeNode, float]]:
+        conditions = [
+            "e.model = ?",
+            "e.dimensions = ?",
+            "n.status = 'active'",
+        ]
+        parameters: list[Any] = [model, len(query_vector)]
+        if project_id:
+            conditions.append("n.project_id = ?")
+            parameters.append(project_id)
+        if node_types:
+            placeholders = ",".join("?" for _ in node_types)
+            conditions.append(f"n.node_type IN ({placeholders})")
+            parameters.extend(node_types)
+        if path_prefix:
+            conditions.append("n.path LIKE ?")
+            parameters.append(path_prefix.rstrip("/") + "%")
+        rows = self._database.connect().execute(
+            f"""
+            SELECT n.*, e.vector AS embedding_vector
+            FROM node_embeddings e
+            JOIN nodes n ON n.id = e.node_id
+            WHERE {' AND '.join(conditions)}
+            """,
+            tuple(parameters),
+        ).fetchall()
+        scored: list[tuple[KnowledgeNode, float]] = []
+        for row in rows:
+            vector = unpack_vector(row["embedding_vector"])
+            if len(vector) != len(query_vector):
+                continue
+            similarity = max(0.0, cosine_similarity(query_vector, vector))
+            if similarity <= 0.0 or similarity < min_similarity:
+                continue
+            scored.append((_node_from_row(row, include_metadata=False), similarity))
+        scored.sort(key=lambda item: (item[1], item[0].id), reverse=True)
+        return scored[:limit]
+
 
 class RelationRepository:
     def __init__(self, database: Database) -> None:
