@@ -33,7 +33,7 @@ class GraphExpander:
             candidate.node.id
             for candidate in sorted(
                 candidates.values(),
-                key=lambda item: (item.exact, item.lexical, item.score),
+                key=lambda item: (item.exact, item.lexical, item.semantic, item.score),
                 reverse=True,
             )[:seed_limit]
         ]

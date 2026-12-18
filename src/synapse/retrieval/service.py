@@ -10,8 +10,14 @@ from synapse.core.text import build_fts_query, normalize_qualified_name
 from synapse.core.validation import normalize_path_prefix
 from synapse.domain.enums import NodeType, RelationType
 from synapse.domain.models import KnowledgeNode
-from synapse.errors import IndexUnavailable, InvalidArgument, NodeNotFound
+from synapse.errors import (
+    EmbeddingUnavailable,
+    IndexUnavailable,
+    InvalidArgument,
+    NodeNotFound,
+)
 from synapse.retrieval.diversify import diversify
+from synapse.retrieval.embeddings import EmbeddingService
 from synapse.retrieval.graph_expand import GraphExpander
 from synapse.retrieval.ranker import Candidate, HybridRanker
 from synapse.storage.sqlite.repositories import (
@@ -33,11 +39,13 @@ class RetrievalService:
         projects: ProjectRepository,
         nodes: NodeRepository,
         relations: RelationRepository,
+        embeddings: EmbeddingService | None = None,
     ) -> None:
         self._settings = settings
         self._projects = projects
         self._nodes = nodes
         self._relations = relations
+        self._embeddings = embeddings
         retrieval = settings.retrieval
         self._ranker = HybridRanker(
             weight_lexical=retrieval.weight_lexical,
@@ -45,6 +53,7 @@ class RetrievalService:
             weight_recency=retrieval.weight_recency,
             weight_importance=retrieval.weight_importance,
             weight_confidence=retrieval.weight_confidence,
+            weight_semantic=retrieval.weight_semantic,
         )
         self._expander = GraphExpander(
             nodes,
@@ -78,60 +87,102 @@ class RetrievalService:
         path_prefix = normalize_path_prefix(path_prefix)
 
         degraded: list[str] = []
-        if mode == "semantic":
-            degraded.append("semantic_unavailable")
-
         candidates: dict[str, Candidate] = {}
-        match_query = build_fts_query(query)
-        if match_query:
+        semantic_available = False
+        if (
+            mode in {"semantic", "hybrid"}
+            and self._embeddings is not None
+            and self._embeddings.enabled
+        ):
             try:
-                fts_results = self._nodes.search_fts(
-                    match_query,
+                semantic_results = self._embeddings.search(
+                    query,
                     project_id=project_id,
                     limit=max(limit * 4, 20),
                     node_types=node_type_values,
                     path_prefix=path_prefix,
                 )
-            except IndexUnavailable:
-                fts_results = []
-                if "fts_unavailable" not in degraded:
-                    degraded.append("fts_unavailable")
-            for node, rank, snippet in fts_results:
-                lexical = -rank if rank < 0 else 1.0
-                candidates[node.id] = Candidate(
-                    node=node,
-                    lexical=max(lexical, 1e-6),
-                    snippet=snippet,
-                )
+            except EmbeddingUnavailable:
+                degraded.append("semantic_unavailable")
+            else:
+                semantic_available = True
+                for node, similarity in semantic_results:
+                    existing = candidates.get(node.id)
+                    if existing is not None:
+                        existing.semantic = max(existing.semantic, similarity)
+                        if "semantic" not in existing.reasons:
+                            existing.reasons.append("semantic")
+                    else:
+                        candidates[node.id] = Candidate(
+                            node=node,
+                            semantic=similarity,
+                            reasons=["semantic"],
+                        )
+        elif mode == "semantic":
+            degraded.append("semantic_unavailable")
 
-        normalized_query = normalize_qualified_name(query)
-        if _SYMBOL_RE.match(query.strip()) and normalized_query:
-            for node in self._nodes.find_exact_symbols(
-                normalized_query,
-                project_id=project_id,
-                limit=max(limit * 2, 10),
-            ):
-                if node_type_values and node.node_type.value not in node_type_values:
-                    continue
-                if path_prefix and not (node.path or "").startswith(path_prefix):
-                    continue
-                existing = candidates.get(node.id)
-                if existing:
-                    existing.exact = True
-                    existing.lexical = max(existing.lexical, 1.0)
-                else:
-                    candidates[node.id] = Candidate(
-                        node=node,
-                        exact=True,
-                        lexical=1.0,
+        include_lexical = mode != "semantic" or not semantic_available
+        if include_lexical:
+            match_query = build_fts_query(query)
+            if match_query:
+                try:
+                    fts_results = self._nodes.search_fts(
+                        match_query,
+                        project_id=project_id,
+                        limit=max(limit * 4, 20),
+                        node_types=node_type_values,
+                        path_prefix=path_prefix,
                     )
+                except IndexUnavailable:
+                    fts_results = []
+                    if "fts_unavailable" not in degraded:
+                        degraded.append("fts_unavailable")
+                for node, rank, snippet in fts_results:
+                    lexical = -rank if rank < 0 else 1.0
+                    existing = candidates.get(node.id)
+                    if existing is not None:
+                        existing.lexical = max(existing.lexical, max(lexical, 1e-6))
+                        if snippet and not existing.snippet:
+                            existing.snippet = snippet
+                    else:
+                        candidates[node.id] = Candidate(
+                            node=node,
+                            lexical=max(lexical, 1e-6),
+                            snippet=snippet,
+                        )
+
+            normalized_query = normalize_qualified_name(query)
+            if _SYMBOL_RE.match(query.strip()) and normalized_query:
+                for node in self._nodes.find_exact_symbols(
+                    normalized_query,
+                    project_id=project_id,
+                    limit=max(limit * 2, 10),
+                ):
+                    if node_type_values and node.node_type.value not in node_type_values:
+                        continue
+                    if path_prefix and not (node.path or "").startswith(path_prefix):
+                        continue
+                    existing = candidates.get(node.id)
+                    if existing:
+                        existing.exact = True
+                        existing.lexical = max(existing.lexical, 1.0)
+                    else:
+                        candidates[node.id] = Candidate(
+                            node=node,
+                            exact=True,
+                            lexical=1.0,
+                        )
 
         depth = (
             self._settings.retrieval.graph_depth
             if graph_depth is None
             else max(0, min(graph_depth, 3))
         )
-        if self._settings.retrieval.graph_expand and candidates:
+        if (
+            self._settings.retrieval.graph_expand
+            and candidates
+            and not (mode == "semantic" and semantic_available)
+        ):
             self._expander.expand(
                 candidates,
                 depth=depth,

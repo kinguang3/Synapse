@@ -39,6 +39,8 @@ def relevance(
     weight_recency: float,
     weight_importance: float,
     weight_confidence: float,
+    semantic: float = 0.0,
+    weight_semantic: float = 0.0,
 ) -> float:
     return (
         weight_lexical * lexical
@@ -46,6 +48,7 @@ def relevance(
         + weight_recency * recency
         + weight_importance * salience
         + weight_confidence * confidence
+        + weight_semantic * semantic
     )
 
 
